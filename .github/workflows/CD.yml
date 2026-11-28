@@ -90,6 +90,7 @@ jobs:
           Start-Website -Name $site
 
           Write-Host "Frontend deployment completed successfully."
+          exit 0
 
       - name: Deploy API
         shell: powershell

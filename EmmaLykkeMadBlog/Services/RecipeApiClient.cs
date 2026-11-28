@@ -1,7 +1,6 @@
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
-using System.Net.Http.Headers;
 
 namespace EmmaLykkeMadBlog.Services;
 
