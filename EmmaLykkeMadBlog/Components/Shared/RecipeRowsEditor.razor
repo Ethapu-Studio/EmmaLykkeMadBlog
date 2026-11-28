@@ -1,0 +1,280 @@
+@rendermode InteractiveServer
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Utility.Models
+
+@* Only this part is interactive. It holds no tokens and never calls the API: the browser posts the text with the form.
+   The rows do not copy what is typed, they only add a row, remove a row and show errors. *@
+
+<section class="re-block" aria-labelledby="re-ingredients-title">
+    <h2 id="re-ingredients-title">Ingredienser</h2>
+
+    @if (Errors.TryGetValue("Ingredients", out var ingredientsError))
+    {
+        <p class="re-error" role="alert">@ingredientsError</p>
+    }
+
+    <div class="re-head" aria-hidden="true">
+        <span>Mængde</span><span>Enhed</span><span>Ingrediens</span><span>Note</span>
+    </div>
+
+    @for (var i = 0; i < ingredients.Count; i++)
+    {
+        var index = i;
+        var item = ingredients[i];
+
+        <div class="re-row" @key="item">
+            <input class="re-amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
+                   name="@($"Form.Ingredients[{index}].Amount")" value="@item.Data.Amount"
+                   placeholder="Mængde" aria-label="@($"Mængde, ingrediens {index + 1}")"
+                   @oninput="e => IngredientInput(item, e)" />
+
+            <select class="re-unit" name="@($"Form.Ingredients[{index}].Unit")"
+                    aria-label="@($"Enhed, ingrediens {index + 1}")"
+                    @onchange="e => IngredientInput(item, e)">
+                <option value="">Ingen enhed</option>
+                @foreach (var unit in RecipeUnits.All)
+                {
+                    <option value="@unit" selected="@(item.Data.Unit == unit)">@unit</option>
+                }
+            </select>
+
+            <input class="re-name" type="text" maxlength="200" autocomplete="off"
+                   name="@($"Form.Ingredients[{index}].Name")" value="@item.Data.Name"
+                   placeholder="Ingrediens" aria-label="@($"Ingrediens {index + 1}")"
+                   @oninput="e => IngredientInput(item, e)" />
+
+            <input class="re-note" type="text" maxlength="200" autocomplete="off"
+                   name="@($"Form.Ingredients[{index}].Note")" value="@item.Data.Note"
+                   placeholder="Note (valgfri)" aria-label="@($"Note, ingrediens {index + 1}")"
+                   @oninput="e => IngredientInput(item, e)" />
+
+            @if (item.HasContent)
+            {
+                <button type="button" class="re-remove" @onclick="() => RemoveIngredient(item)">Fjern</button>
+            }
+
+            @if (item.Error is not null)
+            {
+                <p class="re-error" role="alert">@item.Error</p>
+            }
+        </div>
+    }
+</section>
+
+<section class="re-block" aria-labelledby="re-steps-title">
+    <h2 id="re-steps-title">Fremgangsmåde</h2>
+
+    @if (Errors.TryGetValue("Steps", out var stepsError))
+    {
+        <p class="re-error" role="alert">@stepsError</p>
+    }
+
+    <ol class="re-steps">
+        @for (var i = 0; i < steps.Count; i++)
+        {
+            var index = i;
+            var box = steps[i];
+
+            <li class="re-step" @key="box">
+                <textarea rows="2" maxlength="2000" name="@($"Form.Steps[{index}]")" value="@box.Initial"
+                          placeholder="@($"Beskriv trin {index + 1}")" aria-label="@($"Trin {index + 1}")"
+                          @oninput="e => StepInput(box, e)"></textarea>
+
+                @if (box.HasContent)
+                {
+                    <button type="button" class="re-remove" @onclick="() => RemoveStep(box)">Fjern</button>
+                }
+
+                @if (box.Error is not null)
+                {
+                    <p class="re-error" role="alert">@box.Error</p>
+                }
+            </li>
+        }
+    </ol>
+</section>
+
+@code {
+    // The same limits as the API (AdminRecipeService). The API enforces them; these only stop the form growing.
+    private const int MaxIngredients = 60;
+    private const int MaxSteps = 40;
+
+    [Parameter, EditorRequired] public List<AdminIngredientRow> Ingredients { get; set; } = new();
+    [Parameter, EditorRequired] public List<string> Steps { get; set; } = new();
+    [Parameter] public Dictionary<string, string> Errors { get; set; } = new();
+
+    private List<IngredientState> ingredients = new();
+    private List<StepState> steps = new();
+
+    protected override void OnInitialized()
+    {
+        ingredients = Ingredients
+            .Select((row, index) => new IngredientState(row)
+            {
+                HasContent = !row.IsEmpty,
+                Error = RowError($"Ingredients[{index}].")
+            })
+            .ToList();
+
+        steps = Steps
+            .Select((text, index) => new StepState(text)
+            {
+                HasContent = !string.IsNullOrWhiteSpace(text),
+                Error = RowError($"Steps[{index}]")
+            })
+            .ToList();
+
+        if (ingredients.Count == 0 || ingredients[^1].HasContent) AddIngredientRow();
+        if (steps.Count == 0 || steps[^1].HasContent) AddStepRow();
+    }
+
+    // Errors are attached to the row when the page opens, so removing a row later cannot move them to another row.
+    private string? RowError(string keyPrefix)
+    {
+        var messages = Errors.Where(e => e.Key.StartsWith(keyPrefix)).Select(e => e.Value).Distinct().ToList();
+        return messages.Count == 0 ? null : string.Join(" ", messages);
+    }
+
+    private void IngredientInput(IngredientState item, ChangeEventArgs e)
+    {
+        if (item.HasContent || string.IsNullOrEmpty(e.Value?.ToString())) return;
+
+        item.HasContent = true;
+        if (ReferenceEquals(item, ingredients[^1])) AddIngredientRow();
+    }
+
+    private void StepInput(StepState box, ChangeEventArgs e)
+    {
+        if (box.HasContent || string.IsNullOrEmpty(e.Value?.ToString())) return;
+
+        box.HasContent = true;
+        if (ReferenceEquals(box, steps[^1])) AddStepRow();
+    }
+
+    private void RemoveIngredient(IngredientState item)
+    {
+        ingredients.Remove(item);
+        if (ingredients.Count == 0 || ingredients[^1].HasContent) AddIngredientRow();
+    }
+
+    private void RemoveStep(StepState box)
+    {
+        steps.Remove(box);
+        if (steps.Count == 0 || steps[^1].HasContent) AddStepRow();
+    }
+
+    private void AddIngredientRow()
+    {
+        if (ingredients.Count < MaxIngredients) ingredients.Add(new IngredientState(new AdminIngredientRow()));
+    }
+
+    private void AddStepRow()
+    {
+        if (steps.Count < MaxSteps) steps.Add(new StepState(""));
+    }
+
+    // Data is the starting text only. What the person types stays in the browser until the form is posted.
+    private sealed class IngredientState(AdminIngredientRow data)
+    {
+        public AdminIngredientRow Data { get; } = data;
+        public bool HasContent { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private sealed class StepState(string initial)
+    {
+        public string Initial { get; } = initial;
+        public bool HasContent { get; set; }
+        public string? Error { get; set; }
+    }
+}
+
+<style>
+    .re-block { margin-top: 2.5rem; }
+
+    .re-head,
+    .re-row {
+        display: grid;
+        grid-template-columns: 6rem 8rem 1fr 12rem 4.5rem;
+        gap: .75rem;
+    }
+
+    .re-head {
+        margin-bottom: .4rem;
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    .re-row {
+        align-items: start;
+        margin-bottom: .6rem;
+    }
+
+    .re-remove {
+        min-height: 2.75rem;
+        padding: 0 .25rem;
+        border: 0;
+        background: none;
+        color: var(--color-muted);
+        font: inherit;
+        font-size: .8rem;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .re-remove:hover {
+        color: var(--color-primary);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+    }
+
+    .re-error {
+        grid-column: 1 / -1;
+        margin: 0 0 .5rem;
+        font-size: .85rem;
+        color: #9b2c2c;
+    }
+
+    /* ---------- Steps ---------- */
+    .re-steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
+    }
+
+    .re-step {
+        display: grid;
+        grid-template-columns: 2.25rem 1fr 4.5rem;
+        gap: .75rem;
+        align-items: start;
+        margin-bottom: .6rem;
+        counter-increment: step;
+    }
+
+    .re-step::before {
+        content: counter(step);
+        font-family: var(--font-heading);
+        font-size: 1.5rem;
+        line-height: 2.75rem;
+        color: var(--color-primary);
+    }
+
+    .re-step .re-error { grid-column: 2 / -1; }
+
+    @@media (max-width: 700px) {
+        .re-head { display: none; }
+
+        .re-row { grid-template-columns: 1fr 1fr; }
+        .re-name,
+        .re-note { grid-column: 1 / -1; }
+        .re-remove { grid-column: 1 / -1; justify-self: end; min-height: 2.25rem; }
+
+        .re-step { grid-template-columns: 1.75rem 1fr; }
+        .re-step .re-remove { grid-column: 2; }
+    }
+</style>

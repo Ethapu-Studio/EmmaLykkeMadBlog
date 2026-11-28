@@ -1,0 +1,192 @@
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services
+@using EmmaLykkeMadBlog.Utility.Models
+
+@* The fields of the add and edit forms. Every input name starts with "Form." because the page's form property is called Form. *@
+<div class="rf">
+
+    <section class="rf-block" aria-labelledby="rf-basics-title">
+        <h2 id="rf-basics-title">Grundoplysninger</h2>
+
+        @TextField("Titel", "Title", Form.Title, 200)
+        @AreaField("Kort beskrivelse", "ShortDescription", Form.ShortDescription, 2, 500)
+        @AreaField("Introduktion (valgfri)", "Introduction", Form.Introduction, 5, 5000)
+
+        <label class="rf-field">
+            <span class="rf-label">Kategori</span>
+            <select name="Form.CategorySlug">
+                <option value="">Vælg kategori</option>
+                @foreach (var category in Categories)
+                {
+                    <option value="@category.Slug" selected="@(Form.CategorySlug == category.Slug)">@category.Name</option>
+                }
+            </select>
+            @Error("CategorySlug")
+        </label>
+
+        <div class="rf-trio">
+            @TextField("Forberedelse (min)", "PrepMinutes", Form.PrepMinutes, 4, "numeric")
+            @TextField("Tilberedning (min)", "CookMinutes", Form.CookMinutes, 4, "numeric")
+            @TextField("Portioner", "Servings", Form.Servings, 3, "numeric")
+        </div>
+    </section>
+
+    <RecipeRowsEditor Ingredients="Form.Ingredients" Steps="Form.Steps" Errors="RowErrors()" />
+
+    <section class="rf-block">
+        <details class="rf-nutrition" open="@NutritionIsOpen()">
+            <summary>Næringsindhold pr. portion (valgfrit)</summary>
+            <div class="rf-nutrition-grid">
+                @TextField("Energi (kcal)", "Calories", Form.Calories, 10, "decimal")
+                @TextField("Fedt (g)", "FatG", Form.FatG, 10, "decimal")
+                @TextField("Heraf mættet fedt (g)", "SaturatedFatG", Form.SaturatedFatG, 10, "decimal")
+                @TextField("Kulhydrat (g)", "CarbsG", Form.CarbsG, 10, "decimal")
+                @TextField("Heraf sukker (g)", "SugarG", Form.SugarG, 10, "decimal")
+                @TextField("Kostfibre (g)", "FiberG", Form.FiberG, 10, "decimal")
+                @TextField("Protein (g)", "ProteinG", Form.ProteinG, 10, "decimal")
+                @TextField("Salt (g)", "SaltG", Form.SaltG, 10, "decimal")
+            </div>
+        </details>
+    </section>
+
+    <section class="rf-block">
+        <label class="rf-check">
+            <input type="checkbox" name="Form.IsPublished" value="true" checked="@Form.IsPublished" />
+            <span>Udgiv opskriften på siden</span>
+        </label>
+        <label class="rf-check">
+            <input type="checkbox" name="Form.IsFavorite" value="true" checked="@Form.IsFavorite" />
+            <span>Marker som favorit</span>
+        </label>
+    </section>
+
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AdminRecipeForm Form { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<AdminCategoryResponse> Categories { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
+
+    private string? ErrorFor(string key) =>
+        Errors.TryGetValue(key, out var codes) && codes.Length > 0
+            ? AdminRecipeErrorTexts.Danish(key, codes[0])
+            : null;
+
+    // The messages for the ingredient and step rows, handed to the interactive part.
+    private Dictionary<string, string> RowErrors() => Errors
+        .Where(e => e.Value.Length > 0 && (e.Key.StartsWith("Ingredients") || e.Key.StartsWith("Steps")))
+        .ToDictionary(e => e.Key, e => AdminRecipeErrorTexts.Danish(e.Key, e.Value[0]));
+
+    // The nutrition section stays closed unless it holds a value or an error.
+    private bool NutritionIsOpen() =>
+        new[] { "Calories", "ProteinG", "CarbsG", "FatG", "FiberG", "SugarG", "SaltG", "SaturatedFatG" }
+            .Any(key => Errors.ContainsKey(key)) ||
+        new[] { Form.Calories, Form.ProteinG, Form.CarbsG, Form.FatG, Form.FiberG, Form.SugarG, Form.SaltG, Form.SaturatedFatG }
+            .Any(value => !string.IsNullOrWhiteSpace(value));
+
+    private RenderFragment Error(string key) => builder =>
+    {
+        if (ErrorFor(key) is { } message)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "class", "rf-error");
+            builder.AddContent(2, message);
+            builder.CloseElement();
+        }
+    };
+
+    private RenderFragment TextField(string label, string key, string? value, int maxLength, string? inputMode = null) => @<label class="rf-field">
+        <span class="rf-label">@label</span>
+        <input type="text" name="@($"Form.{key}")" value="@value" maxlength="@maxLength" inputmode="@inputMode" autocomplete="off" />
+        @Error(key)
+    </label>;
+
+    private RenderFragment AreaField(string label, string key, string? value, int rows, int maxLength) => @<label class="rf-field">
+        <span class="rf-label">@label</span>
+        <textarea name="@($"Form.{key}")" value="@value" rows="@rows" maxlength="@maxLength"></textarea>
+        @Error(key)
+    </label>;
+}
+
+<style>
+    .rf { color: #2b2b28; }
+
+    .rf h2 {
+        margin: 0 0 1.25rem;
+        font-family: var(--font-heading);
+        font-weight: 500;
+        font-size: clamp(1.4rem, 2.4vw, 1.8rem);
+        color: var(--color-primary);
+    }
+
+    .rf-block { margin-top: 2.5rem; }
+    .rf-block:first-child { margin-top: 0; }
+
+    .rf-field { display: flex; flex-direction: column; gap: .35rem; margin-bottom: 1.25rem; }
+
+    .rf-label {
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    /* The look of every input in the form, including the ones inside the interactive rows. */
+    .rf input[type="text"],
+    .rf select,
+    .rf textarea {
+        width: 100%;
+        min-height: 2.75rem;
+        padding: .55rem .8rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: #2b2b28;
+        font: inherit;
+        font-size: .95rem;
+    }
+
+    .rf textarea { resize: vertical; line-height: 1.5; }
+
+    .rf input:focus-visible,
+    .rf select:focus-visible,
+    .rf textarea:focus-visible,
+    .rf summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+    .rf-error { font-size: .85rem; color: #9b2c2c; }
+
+    .rf-trio {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+
+    .rf-nutrition summary {
+        cursor: pointer;
+        font-family: var(--font-heading);
+        font-size: 1.4rem;
+        color: var(--color-primary);
+    }
+
+    .rf-nutrition-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+        gap: 0 1rem;
+        margin-top: 1.25rem;
+    }
+
+    .rf-check {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        margin-bottom: .75rem;
+        cursor: pointer;
+    }
+
+    .rf-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-primary); }
+
+    @@media (max-width: 560px) {
+        .rf-trio { grid-template-columns: 1fr; }
+    }
+</style>
