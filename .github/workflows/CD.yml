@@ -1,3 +1,4 @@
+
 name: CD
 
 on:
@@ -52,7 +53,7 @@ jobs:
       - name: Deploy frontend
         shell: powershell
         run: |
-          $frontendPath = "C:\ActiveServers\Sk0v.dk\Emma\Frontend"
+          $frontendPath = "C:\ActiveServers\EmmaLykke.dk\Emma\Frontend"
           $appPool = "EmmaLykkeMadBlog"
           $site = "EmmaLykkeMadBlog"
 
@@ -93,7 +94,7 @@ jobs:
       - name: Deploy API
         shell: powershell
         run: |
-          $apiPath = "C:\ActiveServers\Sk0v.dk\Emma\Api"
+          $apiPath = "C:\ActiveServers\EmmaLykke.dk\Emma\Api"
 
           New-Item -ItemType Directory -Force -Path $apiPath | Out-Null
 

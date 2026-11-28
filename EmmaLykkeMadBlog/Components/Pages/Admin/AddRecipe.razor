@@ -1,0 +1,201 @@
+@page "/admin/opskrift/ny"
+@attribute [Authorize(Roles = "Admin")]
+@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authorization
+@inject IAdminRecipeApiClient AdminApi
+@inject NavigationManager Navigation
+
+<PageTitle>Tilføj opskrift – Emma Lykke</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+@* The [Authorize] above only decides who sees this page. Every real check happens in the API. *@
+<AdminPageShell Title="Tilføj opskrift">
+
+    @if (Saved == "kladde")
+    {
+        <p class="ar-saved" role="status">Opskriften er gemt som kladde.</p>
+    }
+
+    @if (categories is null)
+    {
+        <section class="ar-notice" role="status">
+            <p>Kategorierne kan ikke hentes lige nu. Prøv igen om lidt.</p>
+        </section>
+    }
+    else
+    {
+        <form method="post" @onsubmit="Save" @formname="add-recipe">
+            <AntiforgeryToken />
+
+            @if (errors.Count > 0)
+            {
+                <p class="ar-summary" role="alert">Der er fejl i formularen. Ret dem, og gem igen.</p>
+            }
+
+            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" />
+
+            @if (notice is not null)
+            {
+                <p class="ar-summary" role="alert">@notice</p>
+            }
+
+            <div class="ar-actions">
+                <button type="submit">Gem opskrift</button>
+            </div>
+        </form>
+    }
+
+</AdminPageShell>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    // The name "Form" matters: the input names in RecipeFormFields start with "Form.".
+    [SupplyParameterFromForm] public AdminRecipeForm? Form { get; set; }
+
+    [SupplyParameterFromQuery(Name = "gemt")] public string? Saved { get; set; }
+
+    private IReadOnlyList<AdminCategoryResponse>? categories;
+    private IReadOnlyDictionary<string, string[]> errors = new Dictionary<string, string[]>();
+    private string? notice;
+
+    private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Form ??= new AdminRecipeForm();
+        Form.EnsureRows();
+
+        var token = await TokenAsync();
+        if (token is null)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        var result = await AdminApi.GetCategoriesAsync(token, RequestAborted);
+        if (result.Status == ApiStatus.Denied)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        categories = result.Status == ApiStatus.Ok ? result.Value : null;
+    }
+
+    private async Task Save()
+    {
+        notice = null;
+
+        // Typos in numbers are answered here, before the API is called.
+        var local = new Dictionary<string, string[]>();
+        var request = AdminRecipeFormMapper.ToRequest(Form!, local);
+        if (local.Count > 0)
+        {
+            errors = local;
+            return;
+        }
+
+        var token = await TokenAsync();
+        if (token is null)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        var result = await AdminApi.CreateRecipeAsync(token, request, RequestAborted);
+
+        switch (result.Status)
+        {
+            case ApiStatus.Ok:
+                // Redirect after saving, so a reload cannot save the same recipe twice.
+                Navigation.NavigateTo(Form!.IsPublished
+                    ? $"/opskrift/{Uri.EscapeDataString(result.Value!.Slug)}"
+                    : "/admin/opskrift/ny?gemt=kladde");
+                break;
+
+            case ApiStatus.Invalid:
+                errors = result.Errors ?? errors;
+                break;
+
+            case ApiStatus.Denied:
+                Navigation.NavigateTo("/");
+                break;
+
+            default:
+                notice = "Opskriften kunne ikke gemmes lige nu. Prøv igen om lidt.";
+                break;
+        }
+    }
+
+    // The API token lives in the encrypted login cookie and is only read here, on the server.
+    private async Task<string?> TokenAsync() =>
+        HttpContext is null ? null : await HttpContext.GetTokenAsync("access_token");
+}
+
+<style>
+    .admin-recipe {
+        max-width: 58rem;
+        margin-inline: auto;
+        padding: 2.5rem var(--gutter) 5rem;
+    }
+
+    .admin-recipe h1 {
+        margin: 0 0 2rem;
+        font-family: var(--font-heading);
+        font-weight: 500;
+        font-size: clamp(2rem, 4vw, 3rem);
+        line-height: 1.1;
+        color: var(--color-primary);
+    }
+
+    .admin-recipe .ar-saved,
+    .admin-recipe .ar-summary {
+        margin: 0 0 2rem;
+        padding: 1rem 0;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+        color: var(--color-primary);
+    }
+
+    .admin-recipe .ar-summary { color: #9b2c2c; }
+
+    .admin-recipe .ar-notice {
+        padding: 2.5rem 0;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .admin-recipe .ar-notice p { margin: 0; color: var(--color-muted); }
+
+    .admin-recipe .ar-actions {
+        margin-top: 3rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .admin-recipe button[type="submit"] {
+        min-height: 2.9rem;
+        padding: .6rem 1.8rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: #fff;
+        font: inherit;
+        font-size: .85rem;
+        font-weight: 600;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .admin-recipe button[type="submit"]:hover { background: #1f3528; }
+    .admin-recipe button[type="submit"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+</style>

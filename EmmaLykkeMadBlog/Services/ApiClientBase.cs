@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EmmaLykkeMadBlog.DTOs;
+using System.Net.Http.Headers;
 
 namespace EmmaLykkeMadBlog.Services;
 
@@ -66,6 +67,91 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
         {
             logger.LogWarning("API call {Operation} failed: {Error}", operation, ex.GetType().Name);
             return ApiStatus.Unavailable;
+        }
+    }
+    
+    // For admin calls. The token is attached to this one request only, never to the shared client.
+    // 400 becomes Invalid with the API's error codes, 401 and 403 become Denied.
+    protected async Task<ApiResponse<TResult>> SendAsync<TResult>(
+        HttpMethod method, string operation, string relativeUrl, string accessToken, object? body, CancellationToken ct)
+        where TResult : class
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, relativeUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            if (body is not null) request.Content = JsonContent.Create(body);
+
+            using var response = await http.SendAsync(request, ct);
+
+            switch (response.StatusCode)
+            {
+                case HttpStatusCode.NotFound:
+                    return new ApiResponse<TResult>(ApiStatus.NotFound);
+                case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
+                    return new ApiResponse<TResult>(ApiStatus.Denied);
+                case HttpStatusCode.BadRequest:
+                    return new ApiResponse<TResult>(ApiStatus.Invalid, null, await ReadErrorsAsync(response, ct));
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("API call {Operation} returned status {Status}", operation, (int)response.StatusCode);
+                return new ApiResponse<TResult>(ApiStatus.Unavailable);
+            }
+
+            var value = await response.Content.ReadFromJsonAsync<TResult>(ct);
+            return value is null
+                ? new ApiResponse<TResult>(ApiStatus.Unavailable)
+                : new ApiResponse<TResult>(ApiStatus.Ok, value);
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or JsonException or NotSupportedException ||
+            (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("API call {Operation} failed: {Error}", operation, ex.GetType().Name);
+            return new ApiResponse<TResult>(ApiStatus.Unavailable);
+        }
+    }
+
+    // For calls with no answer body, like DELETE. Same token handling and error handling as SendAsync.
+    protected async Task<ApiStatus> SendForStatusAsync(
+        HttpMethod method, string operation, string relativeUrl, string accessToken, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, relativeUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+            using var response = await http.SendAsync(request, ct);
+
+            if (response.IsSuccessStatusCode) return ApiStatus.Ok;
+            if (response.StatusCode == HttpStatusCode.NotFound) return ApiStatus.NotFound;
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return ApiStatus.Denied;
+
+            logger.LogWarning("API call {Operation} returned status {Status}", operation, (int)response.StatusCode);
+            return ApiStatus.Unavailable;
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException ||
+            (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("API call {Operation} failed: {Error}", operation, ex.GetType().Name);
+            return ApiStatus.Unavailable;
+        }
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string[]>> ReadErrorsAsync(
+        HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<ApiValidationProblem>(ct);
+            return problem?.Errors ?? new Dictionary<string, string[]>();
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            return new Dictionary<string, string[]>();
         }
     }
 }

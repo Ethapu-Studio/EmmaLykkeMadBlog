@@ -8,13 +8,12 @@
         <nav class="main-nav" aria-label="Hovednavigation">
             <ul>
                 <li class="has-dropdown">
-                    <a href="#" aria-haspopup="true">Opskrifter <span class="caret" aria-hidden="true">▾</span></a>
+                                        <a href="/opskrifter" aria-haspopup="true">Opskrifter <span class="caret" aria-hidden="true">▾</span></a>
                     <ul class="dropdown">
-                        @* TODO: Replace static categories with API data. *@
-                        <li><a href="#">Morgenmad</a></li>
-                        <li><a href="#">Snacks</a></li>
-                        <li><a href="#">Aftensmad</a></li>
-                        <li><a href="#">Bagning</a></li>
+                        <li><a href="/opskrifter?kategori=morgenmad">Morgenmad</a></li>
+                        <li><a href="/opskrifter?kategori=snacks">Snacks</a></li>
+                        <li><a href="/opskrifter?kategori=aftensmad">Aftensmad</a></li>
+                        <li><a href="/opskrifter?kategori=bagning">Bagning</a></li>
                     </ul>
                 </li>
                 <li><a href="#">Om</a></li>
@@ -38,6 +37,9 @@
                                     <button type="submit">Log ud</button>
                                 </form>
                             </li>
+                            <AuthorizeView Roles="Admin" Context="admin">
+                                <li><a href="/admin/opskrift/ny">Tilføj opskrift</a></li>
+                            </AuthorizeView>
                         </ul>
                     </details>
                 </Authorized>
@@ -93,13 +95,21 @@
         border-radius: 4px;
     }
 
+    .account-menu a,
     .account-menu button {
+        display: block;
         width: 100%;
         padding: .6rem 1rem;
         border: 0;
         background: none;
-        font: inherit;
+        color: var(--color-primary);
+        font-family: inherit;
+        font-size: .8rem;
+        font-weight: 600;
+        letter-spacing: .1em;
         text-align: left;
+        text-decoration: none;
+        text-transform: uppercase;
         cursor: pointer;
     }
 

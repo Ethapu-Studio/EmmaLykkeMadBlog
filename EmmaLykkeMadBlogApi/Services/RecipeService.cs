@@ -8,7 +8,7 @@ namespace EmmaLykkeMadBlog.Services;
 
 public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimeProvider clock) : IRecipeService
 {
-    private const string HomeCacheKey = "recipes:home";
+    private const string HomeCacheKey = RecipeCacheKeys.Home;
     private static readonly TimeSpan HomeCacheTime = TimeSpan.FromSeconds(60);
     private const int PopularCount = 3;
     private const int LatestCount = 8;
@@ -41,7 +41,7 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
     // The slug is validated by the controller before it gets here.
     public async Task<RecipeDetailResponse?> GetDetailAsync(string slug, CancellationToken ct)
     {
-        var key = $"recipes:detail:{slug}";
+        var key = RecipeCacheKeys.Detail(slug);
         if (cache.TryGetValue(key, out RecipeDetailResponse? cached) && cached is not null)
             return cached;
 

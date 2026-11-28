@@ -10,8 +10,25 @@ using EmmaLykkeMadBlog.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using EmmaLykkeMadBlog.Infrastructure.Seeding;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using EmmaLykkeMadBlog.Infrastructure.Authorization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (!builder.Environment.IsDevelopment() &&
+    !builder.Environment.IsEnvironment("Testing"))
+{
+    var secretsPath = Environment.GetEnvironmentVariable("SECRETS_PATH")
+        ?? @"C:\Secrets\EmmaLykkeMadBlog\secrets.json";
+
+    builder.Configuration.AddJsonFile(
+        secretsPath,
+        optional: false,
+        reloadOnChange: true);
+}
 
 // Controllers and OpenAPI
 builder.Services.AddControllers();
@@ -54,11 +71,25 @@ builder.Services
         options.RefreshTokenExpiration = TimeSpan.FromDays(7);
     });
 
-// Authorization
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(
         AppPolicies.AdminOnly,
-        policy => policy.RequireRole(AppRoles.Admin));
+        policy => policy
+            .RequireAuthenticatedUser()
+            .AddRequirements(new AdminRequirement()));
+
+// The check behind AdminOnly: runs on every admin request and loads the user from the database.
+builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
+
+// Admin endpoints: at most 60 requests a minute per user.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("admin", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
+});
 
 // Identity
 builder.Services
@@ -114,6 +145,8 @@ builder.Services.AddHostedService<RecipeViewFlushService>();
 builder.Services.AddScoped<IPopularRecipeService, PopularRecipeService>();
 builder.Services.AddScoped<IPopularRecipeRepository, PopularRecipeRepository>();
 builder.Services.AddHostedService<PopularRecipeJob>();
+builder.Services.AddScoped<IAdminRecipeService, AdminRecipeService>();
+builder.Services.AddScoped<IAdminRecipeRepository, AdminRecipeRepository>();
 
 var app = builder.Build();
 
@@ -146,6 +179,7 @@ app.UseRouting();
 app.UseCors();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // Controllers

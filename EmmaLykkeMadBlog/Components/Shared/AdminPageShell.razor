@@ -1,0 +1,97 @@
+<div class="admin-recipe">
+    <h1>@Title</h1>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
+
+<style>
+    .admin-recipe {
+        max-width: 58rem;
+        margin-inline: auto;
+        padding: 2.5rem var(--gutter) 5rem;
+    }
+
+    .admin-recipe h1 {
+        margin: 0 0 2rem;
+        font-family: var(--font-heading);
+        font-weight: 500;
+        font-size: clamp(2rem, 4vw, 3rem);
+        line-height: 1.1;
+        color: var(--color-primary);
+    }
+
+    .admin-recipe .ar-saved,
+    .admin-recipe .ar-summary {
+        margin: 0 0 2rem;
+        padding: 1rem 0;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+        color: var(--color-primary);
+    }
+
+    .admin-recipe .ar-summary { color: #9b2c2c; }
+
+    .admin-recipe .ar-link { margin: -1rem 0 2rem; }
+
+    .admin-recipe .ar-link a {
+        font-size: .8rem;
+        font-weight: 600;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+        text-underline-offset: 4px;
+        color: var(--color-primary);
+    }
+
+    .admin-recipe .ar-notice {
+        padding: 2.5rem 0;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .admin-recipe .ar-notice p { margin: 0; color: var(--color-muted); }
+
+    .admin-recipe .ar-actions {
+        margin-top: 3rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .admin-recipe button[type="submit"] {
+        min-height: 2.9rem;
+        padding: .6rem 1.8rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: #fff;
+        font: inherit;
+        font-size: .85rem;
+        font-weight: 600;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .admin-recipe button[type="submit"]:hover { background: #1f3528; }
+    .admin-recipe button[type="submit"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+    /* Deleting sits far from saving and looks different. */
+    .admin-recipe .ar-delete {
+        margin-top: 5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .admin-recipe .ar-delete p { margin: 0 0 1rem; font-size: .9rem; color: var(--color-muted); }
+
+    .admin-recipe .ar-delete button[type="submit"] {
+        background: none;
+        border: 1px solid #9b2c2c;
+        color: #9b2c2c;
+    }
+
+    .admin-recipe .ar-delete button[type="submit"]:hover { background: #9b2c2c; color: #fff; }
+</style>

@@ -1,0 +1,351 @@
+@page "/opskrifter"
+@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@inject IRecipeApiClient RecipeApi
+
+<PageTitle>Opskrifter – Emma Lykke</PageTitle>
+<HeadContent>
+    <meta name="description" content="Find sunde, nærende opskrifter fra Emma Lykke, autoriseret klinisk diætist. Søg, filtrer og sortér." />
+    @if (search is not null || (list?.Page ?? 1) > 1)
+    {
+        <meta name="robots" content="noindex, follow" />
+    }
+</HeadContent>
+
+<div class="opskrifter">
+
+    <header class="op-head">
+        <h1>Opskrifter</h1>
+        @if (list is not null)
+        {
+            <p class="op-summary">@SummaryText()</p>
+        }
+    </header>
+
+    @if (list is not null)
+    {
+        @* Plain GET form: no JavaScript needed, and every result page has an address that can be shared. *@
+        <form class="op-form" method="get" action="/opskrifter" role="search">
+            <label class="op-field op-search">
+                <span class="op-label">Søg</span>
+                <input type="search" name="q" value="@search" maxlength="100"
+                       placeholder="Søg i titler og ingredienser" autocomplete="off" />
+            </label>
+
+            <label class="op-field">
+                <span class="op-label">Sortér</span>
+                <select name="sorter">
+                    @foreach (var option in VisibleSortOptions())
+                    {
+                        <option value="@option.Key" selected="@(option.Key == selectedSortKey)">@option.Label</option>
+                    }
+                </select>
+            </label>
+
+            @if (category is not null)
+            {
+                <input type="hidden" name="kategori" value="@category" />
+            }
+
+            <button type="submit">Søg</button>
+        </form>
+
+        <nav class="op-categories" aria-label="Kategorier">
+            <ul>
+                <li>
+                    <a href="@Url(search, null, sortParam, 1)" aria-current="@(category is null ? "true" : null)">Alle</a>
+                </li>
+                @foreach (var item in list.Categories)
+                {
+                    <li>
+                        <a href="@Url(search, item.Slug, sortParam, 1)" aria-current="@(item.Slug == category ? "true" : null)">@item.Name</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+
+        @if (list.Items.Count == 0)
+        {
+            <p class="op-empty">
+                Ingen opskrifter matcher din søgning. <a href="/opskrifter">Vis alle opskrifter</a>
+            </p>
+        }
+        else
+        {
+            <div class="recipe-grid">
+                @foreach (var recipe in list.Items)
+                {
+                    <RecipeCard Recipe="recipe" />
+                }
+            </div>
+
+            @if (list.TotalPages > 1)
+            {
+                <nav class="op-paging" aria-label="Sider">
+                    @if (list.Page > 1)
+                    {
+                        <a href="@Url(search, category, sortParam, list.Page - 1)" rel="prev">Forrige</a>
+                    }
+                    else
+                    {
+                        <span></span>
+                    }
+
+                    <span class="op-page">Side @list.Page af @list.TotalPages</span>
+
+                    @if (list.Page < list.TotalPages)
+                    {
+                        <a href="@Url(search, category, sortParam, list.Page + 1)" rel="next">Næste</a>
+                    }
+                    else
+                    {
+                        <span></span>
+                    }
+                </nav>
+            }
+        }
+    }
+    else
+    {
+        <section class="op-notice" role="status">
+            <p>Opskrifterne kan ikke hentes lige nu. Prøv igen om lidt.</p>
+        </section>
+    }
+
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+    [SupplyParameterFromQuery(Name = "kategori")] public string? Category { get; set; }
+    [SupplyParameterFromQuery(Name = "sorter")] public string? Sort { get; set; }
+    [SupplyParameterFromQuery(Name = "side")] public int? Page { get; set; }
+
+    private sealed record SortOption(string Key, string Label, RecipeSort Sort);
+
+    // The one place that maps address values to sort modes and labels.
+    private static readonly SortOption[] SortOptions =
+    [
+        new("relevans", "Relevans", RecipeSort.Relevance),
+        new("nyeste", "Nyeste", RecipeSort.Newest),
+        new("populaere", "Populære", RecipeSort.Popular),
+        new("hurtigste", "Hurtigste", RecipeSort.Fastest),
+        new("a-aa", "A–Å", RecipeSort.Alphabetical)
+    ];
+
+    private RecipeListResponse? list;
+    private string? search;
+    private string? category;
+    private string? sortParam;
+    private string selectedSortKey = "nyeste";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        search = Clean(Search, 100);
+        category = Clean(Category, 100)?.ToLowerInvariant();
+
+        var option = SortOptions.FirstOrDefault(o => o.Key == Sort);
+        if (option?.Sort == RecipeSort.Relevance && search is null) option = null; // relevance needs a search text
+
+        sortParam = option?.Key;
+        selectedSortKey = option?.Key ?? (search is null ? "nyeste" : "relevans");
+
+        // The API accepts pages 1 to 1000 and clamps pages past the end itself.
+        var page = Math.Clamp(Page ?? 1, 1, 1000);
+
+        var result = await RecipeApi.GetListAsync(search, category, option?.Sort, page, CancellationToken.None);
+        list = result.Status == ApiStatus.Ok ? result.Value : null;
+    }
+
+    private IEnumerable<SortOption> VisibleSortOptions() =>
+        SortOptions.Where(o => o.Sort != RecipeSort.Relevance || search is not null);
+
+    private string SummaryText()
+    {
+        var count = list!.TotalCount;
+        var noun = count == 1 ? "opskrift" : "opskrifter";
+        return search is null ? $"{count} {noun}" : $"{count} {noun} for »{search}«";
+    }
+
+    private static string? Clean(string? value, int maxLength)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
+    }
+
+    // Every value is escaped, so nothing typed into the address can change the link's structure.
+    private static string Url(string? search, string? category, string? sort, int page)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(search)) parts.Add($"q={Uri.EscapeDataString(search)}");
+        if (!string.IsNullOrWhiteSpace(category)) parts.Add($"kategori={Uri.EscapeDataString(category)}");
+        if (!string.IsNullOrWhiteSpace(sort)) parts.Add($"sorter={Uri.EscapeDataString(sort)}");
+        if (page > 1) parts.Add($"side={page}");
+
+        return parts.Count == 0 ? "/opskrifter" : "/opskrifter?" + string.Join('&', parts);
+    }
+}
+
+<style>
+    .opskrifter {
+        --ink: #2b2b28;
+
+        max-width: var(--shell-max);
+        margin-inline: auto;
+        padding: 2.5rem var(--gutter) 5rem;
+        color: var(--ink);
+    }
+
+    .opskrifter h1 {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-weight: 500;
+        font-size: clamp(2.25rem, 4.6vw, 3.5rem);
+        line-height: 1.08;
+        color: var(--color-primary);
+    }
+
+    .opskrifter a { color: inherit; }
+    .opskrifter a:focus-visible,
+    .opskrifter input:focus-visible,
+    .opskrifter select:focus-visible,
+    .opskrifter button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+
+    .opskrifter .op-summary {
+        margin: .75rem 0 0;
+        color: var(--color-muted);
+    }
+
+    /* ---------- Search form ---------- */
+    .opskrifter .op-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 1rem 1.25rem;
+        margin: 2rem 0 1.5rem;
+    }
+
+    .opskrifter .op-field { display: flex; flex-direction: column; gap: .35rem; }
+    .opskrifter .op-search { flex: 1 1 18rem; }
+
+    .opskrifter .op-label {
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    .opskrifter input[type="search"],
+    .opskrifter select {
+        min-height: 2.9rem;
+        padding: .6rem .9rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--ink);
+        font: inherit;
+    }
+
+    .opskrifter button[type="submit"] {
+        min-height: 2.9rem;
+        padding: .6rem 1.6rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: #fff;
+        font: inherit;
+        font-size: .85rem;
+        font-weight: 600;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        cursor: pointer;
+    }
+
+    .opskrifter button[type="submit"]:hover { background: #1f3528; }
+
+    /* ---------- Categories ---------- */
+    .opskrifter .op-categories ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem 1.75rem;
+        margin: 0 0 2.5rem;
+        padding: 1rem 0;
+        list-style: none;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .opskrifter .op-categories a {
+        font-family: var(--font-heading);
+        font-size: 1.15rem;
+        color: var(--color-muted);
+        text-decoration: none;
+    }
+
+    .opskrifter .op-categories a:hover,
+    .opskrifter .op-categories a[aria-current="true"] {
+        color: var(--color-primary);
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 6px;
+    }
+
+    /* ---------- List ---------- */
+    .opskrifter .recipe-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 2.5rem 1.75rem;
+    }
+
+    .opskrifter .op-empty,
+    .opskrifter .op-notice p {
+        margin: 0;
+        font-size: 1.05rem;
+        color: var(--color-muted);
+    }
+
+    .opskrifter .op-empty a { color: var(--color-primary); text-underline-offset: 4px; }
+
+    .opskrifter .op-notice {
+        padding: 2.5rem 0;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    /* ---------- Paging ---------- */
+    .opskrifter .op-paging {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        margin-top: 3rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .opskrifter .op-paging a {
+        font-size: .8rem;
+        font-weight: 600;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+        color: var(--color-primary);
+        text-decoration: none;
+    }
+
+    .opskrifter .op-paging a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .opskrifter .op-paging a[rel="next"] { justify-self: end; }
+    .opskrifter .op-page { color: var(--color-muted); font-size: .9rem; }
+
+    /* ---------- Responsive ---------- */
+    @@media (max-width: 900px) {
+        .opskrifter { padding-top: 1.5rem; }
+        .opskrifter .recipe-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @@media (max-width: 560px) {
+        .opskrifter .recipe-grid { grid-template-columns: 1fr; }
+        .opskrifter .op-search { flex-basis: 100%; }
+    }
+</style>

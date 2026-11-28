@@ -1,0 +1,336 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using EmmaLykkeMadBlog.DTOs;
+using EmmaLykkeMadBlog.Infrastructure.Models;
+using EmmaLykkeMadBlog.Repositories.Interfaces;
+using EmmaLykkeMadBlog.Services.Interfaces;
+using EmmaLykkeMadBlog.Utility.Models;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace EmmaLykkeMadBlog.Services;
+
+// All rules for what an admin may save live here. The form and the controller trust nothing and check nothing.
+// Errors are codes keyed by field (e.g. "Ingredients[2].Unit"), so the page chooses the wording.
+public class AdminRecipeService(
+    IAdminRecipeRepository recipes, IMemoryCache cache, TimeProvider clock, ILogger<AdminRecipeService> logger)
+    : IAdminRecipeService
+{
+    private const int MaxIngredients = 60;
+    private const int MaxSteps = 40;
+    private const int MaxSlugLength = 100;
+    private static readonly string[] ReservedSlugs = ["home"];
+
+    public async Task<AdminRecipeSaveResult> CreateAsync(Guid adminId, AdminRecipeSaveRequest request, CancellationToken ct)
+    {
+        var errors = Validate(request);
+
+        var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
+        if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
+
+        if (errors.Count > 0 || categoryId is null) return Failed(errors);
+
+        var slug = await MakeUniqueSlugAsync(request.Title, ct);
+        var recipe = ToEntity(request, categoryId.Value, slug, clock.GetUtcNow().UtcDateTime);
+
+        recipes.Add(recipe);
+        await recipes.SaveChangesAsync(ct);
+
+        Forget(recipe.Slug);
+        logger.LogInformation("Admin {UserId} created recipe {RecipeId}", adminId, recipe.Id);
+        return new AdminRecipeSaveResult(
+            new AdminRecipeSaveResponse(recipe.Id, recipe.Slug),
+            new Dictionary<string, string[]>());
+    }
+
+    // ---------- Validation ----------
+
+    private static Dictionary<string, List<string>> Validate(AdminRecipeSaveRequest r)
+    {
+        var errors = new Dictionary<string, List<string>>();
+
+        CheckText(errors, "Title", r.Title, 200, required: true);
+        CheckText(errors, "ShortDescription", r.ShortDescription, 500, required: true);
+        CheckText(errors, "Introduction", r.Introduction, 5000, required: false, multiline: true);
+
+        CheckRange(errors, "PrepMinutes", r.PrepMinutes, 0, 1440);
+        CheckRange(errors, "CookMinutes", r.CookMinutes, 0, 1440);
+        CheckRange(errors, "Servings", r.Servings, 1, 100);
+
+        CheckNutrition(errors, "Calories", r.Calories);
+        CheckNutrition(errors, "ProteinG", r.ProteinG);
+        CheckNutrition(errors, "CarbsG", r.CarbsG);
+        CheckNutrition(errors, "FatG", r.FatG);
+        CheckNutrition(errors, "FiberG", r.FiberG);
+        CheckNutrition(errors, "SugarG", r.SugarG);
+        CheckNutrition(errors, "SaltG", r.SaltG);
+        CheckNutrition(errors, "SaturatedFatG", r.SaturatedFatG);
+
+        // Empty rows (the extra box at the end of the form) are ignored. Row numbers keep their place.
+        var ingredients = r.Ingredients ?? new List<AdminRecipeIngredientRequest>();
+        var ingredientCount = 0;
+
+        for (var i = 0; i < ingredients.Count; i++)
+        {
+            var item = ingredients[i];
+            if (IsEmpty(item)) continue;
+
+            ingredientCount++;
+            var key = $"Ingredients[{i}]";
+
+            CheckText(errors, $"{key}.Name", item.Name, 200, required: true);
+            CheckText(errors, $"{key}.Note", item.Note, 200, required: false);
+            CheckText(errors, $"{key}.GroupName", item.GroupName, 100, required: false);
+
+            if (item.Amount is { } amount && (amount <= 0 || amount > 100_000))
+                AddError(errors, $"{key}.Amount", "out_of_range");
+
+            if (!string.IsNullOrWhiteSpace(item.Unit))
+            {
+                if (!RecipeUnits.All.Contains(item.Unit)) AddError(errors, $"{key}.Unit", "invalid");
+                if (item.Amount is null) AddError(errors, $"{key}.Amount", "required");
+            }
+        }
+
+        if (ingredientCount == 0) AddError(errors, "Ingredients", "required");
+        if (ingredientCount > MaxIngredients) AddError(errors, "Ingredients", "too_many");
+
+        var steps = r.Steps ?? new List<string>();
+        var stepCount = 0;
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(steps[i])) continue;
+
+            stepCount++;
+            CheckText(errors, $"Steps[{i}]", steps[i], 2000, required: true, multiline: true);
+        }
+
+        if (stepCount == 0) AddError(errors, "Steps", "required");
+        if (stepCount > MaxSteps) AddError(errors, "Steps", "too_many");
+
+        return errors;
+    }
+
+    private static bool IsEmpty(AdminRecipeIngredientRequest? item) =>
+        item is null ||
+        (string.IsNullOrWhiteSpace(item.Name) && item.Amount is null &&
+         string.IsNullOrWhiteSpace(item.Unit) && string.IsNullOrWhiteSpace(item.Note));
+
+    private static void CheckText(
+        Dictionary<string, List<string>> errors, string key, string? value, int maxLength,
+        bool required, bool multiline = false)
+    {
+        var text = value?.Trim();
+
+        if (string.IsNullOrEmpty(text))
+        {
+            if (required) AddError(errors, key, "required");
+            return;
+        }
+
+        if (text.Length > maxLength) AddError(errors, key, "too_long");
+
+        // Plain text only: no control characters (line breaks are allowed in long texts).
+        if (text.Any(c => char.IsControl(c) && !(multiline && c is '\n' or '\r' or '\t')))
+            AddError(errors, key, "invalid");
+    }
+
+    private static void CheckRange(Dictionary<string, List<string>> errors, string key, int value, int min, int max)
+    {
+        if (value < min || value > max) AddError(errors, key, "out_of_range");
+    }
+
+    private static void CheckNutrition(Dictionary<string, List<string>> errors, string key, decimal? value)
+    {
+        if (value is { } v && (v < 0 || v > 10_000)) AddError(errors, key, "out_of_range");
+    }
+
+    private static void AddError(Dictionary<string, List<string>> errors, string key, string code)
+    {
+        if (!errors.TryGetValue(key, out var codes)) errors[key] = codes = new List<string>();
+        if (!codes.Contains(code)) codes.Add(code);
+    }
+
+    private static AdminRecipeSaveResult Failed(Dictionary<string, List<string>> errors) =>
+        new(null, errors.ToDictionary(e => e.Key, e => e.Value.ToArray()));
+
+    // ---------- Building the recipe ----------
+
+        private static Recipe ToEntity(AdminRecipeSaveRequest r, int categoryId, string slug, DateTime now)
+    {
+        var recipe = new Recipe { Slug = slug, CreatedAt = now };
+        ApplyTo(recipe, r, categoryId, now);
+        return recipe;
+    }
+
+    // Used for new and existing recipes. The slug and the created date are never touched here.
+    private static void ApplyTo(Recipe recipe, AdminRecipeSaveRequest r, int categoryId, DateTime now)
+    {
+        var ingredients = r.Ingredients.Where(i => !IsEmpty(i)).ToList();
+        var steps = r.Steps.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+
+        recipe.Title = r.Title.Trim();
+        recipe.ShortDescription = r.ShortDescription.Trim();
+        recipe.Introduction = string.IsNullOrWhiteSpace(r.Introduction) ? null : r.Introduction.Trim();
+        recipe.CategoryId = categoryId;
+        recipe.PrepTimeMinutes = r.PrepMinutes;
+        recipe.CookTimeMinutes = r.CookMinutes;
+        recipe.Servings = r.Servings;
+        recipe.Calories = r.Calories;
+        recipe.ProteinG = r.ProteinG;
+        recipe.CarbsG = r.CarbsG;
+        recipe.FatG = r.FatG;
+        recipe.FiberG = r.FiberG;
+        recipe.SugarG = r.SugarG;
+        recipe.SaltG = r.SaltG;
+        recipe.SaturatedFatG = r.SaturatedFatG;
+        recipe.IsPublished = r.IsPublished;
+        recipe.IsFavorite = r.IsFavorite;
+        recipe.UpdatedAt = now;
+
+        // The published date is set the first time the recipe goes live and kept after that.
+        if (r.IsPublished && recipe.PublishedAt is null) recipe.PublishedAt = now;
+
+        // Ingredients and steps are replaced as a whole.
+        recipe.Ingredients.Clear();
+        recipe.Ingredients.AddRange(ingredients.Select((item, index) => new RecipeIngredient
+        {
+            Name = item.Name.Trim(),
+            Amount = item.Amount,
+            Unit = string.IsNullOrWhiteSpace(item.Unit) ? null : item.Unit,
+            Note = string.IsNullOrWhiteSpace(item.Note) ? null : item.Note.Trim(),
+            GroupName = string.IsNullOrWhiteSpace(item.GroupName) ? null : item.GroupName.Trim(),
+            SortOrder = index
+        }));
+
+        recipe.Steps.Clear();
+        recipe.Steps.AddRange(steps.Select((text, index) => new RecipeStep
+        {
+            StepNumber = index + 1,
+            Instruction = text.Trim()
+        }));
+    }
+
+    private static AdminRecipeEditResponse ToEditResponse(Recipe r) => new(r.Slug, new AdminRecipeSaveRequest
+    {
+        Title = r.Title,
+        ShortDescription = r.ShortDescription,
+        Introduction = r.Introduction,
+        CategorySlug = r.Category.Slug,
+        PrepMinutes = r.PrepTimeMinutes,
+        CookMinutes = r.CookTimeMinutes,
+        Servings = r.Servings,
+        Calories = r.Calories,
+        ProteinG = r.ProteinG,
+        CarbsG = r.CarbsG,
+        FatG = r.FatG,
+        FiberG = r.FiberG,
+        SugarG = r.SugarG,
+        SaltG = r.SaltG,
+        SaturatedFatG = r.SaturatedFatG,
+        IsPublished = r.IsPublished,
+        IsFavorite = r.IsFavorite,
+        Ingredients = r.Ingredients
+            .OrderBy(i => i.SortOrder)
+            .Select(i => new AdminRecipeIngredientRequest
+            {
+                Name = i.Name,
+                Amount = i.Amount,
+                Unit = i.Unit,
+                Note = i.Note,
+                GroupName = i.GroupName
+            }).ToList(),
+        Steps = r.Steps.OrderBy(s => s.StepNumber).Select(s => s.Instruction).ToList()
+    });
+
+    // ---------- Slug ----------
+
+    // Made once when the recipe is created and never changed afterwards, so links stay stable.
+    private async Task<string> MakeUniqueSlugAsync(string title, CancellationToken ct)
+    {
+        var baseSlug = MakeSlug(title);
+        var existing = (await recipes.GetSlugsStartingWithAsync(baseSlug, ct)).ToHashSet();
+
+        if (!existing.Contains(baseSlug)) return baseSlug;
+
+        for (var number = 2; ; number++)
+        {
+            var candidate = $"{baseSlug}-{number}";
+            if (!existing.Contains(candidate)) return candidate;
+        }
+    }
+
+    private static string MakeSlug(string title)
+    {
+        var text = title.Trim().ToLowerInvariant()
+            .Replace("æ", "ae").Replace("ø", "oe").Replace("å", "aa");
+
+        var builder = new StringBuilder();
+        foreach (var c in text.Normalize(NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue; // é becomes e
+            builder.Append((c is (>= 'a' and <= 'z') or (>= '0' and <= '9')) ? c : '-');
+        }
+
+        var slug = Regex.Replace(builder.ToString(), "-{2,}", "-").Trim('-');
+        if (slug.Length > MaxSlugLength) slug = slug[..MaxSlugLength].Trim('-');
+        if (slug.Length == 0) slug = "opskrift";
+        if (ReservedSlugs.Contains(slug)) slug += "-opskrift";
+
+        return slug;
+    }
+
+    public Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct) =>
+        recipes.GetCategoriesAsync(ct);
+    
+    
+    public async Task<AdminRecipeEditResponse?> GetAsync(string slug, CancellationToken ct)
+    {
+        var recipe = await recipes.GetBySlugAsync(slug, ct);
+        return recipe is null ? null : ToEditResponse(recipe);
+    }
+
+    // The same rules as when creating. The slug and the created date never change.
+    public async Task<AdminRecipeSaveResult?> UpdateAsync(
+        Guid adminId, string slug, AdminRecipeSaveRequest request, CancellationToken ct)
+    {
+        var recipe = await recipes.GetBySlugForUpdateAsync(slug, ct);
+        if (recipe is null) return null;
+
+        var errors = Validate(request);
+
+        var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
+        if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
+
+        if (errors.Count > 0 || categoryId is null) return Failed(errors);
+
+        ApplyTo(recipe, request, categoryId.Value, clock.GetUtcNow().UtcDateTime);
+        await recipes.SaveChangesAsync(ct);
+
+        Forget(recipe.Slug);
+        logger.LogInformation("Admin {UserId} updated recipe {RecipeId}", adminId, recipe.Id);
+        return new AdminRecipeSaveResult(
+            new AdminRecipeSaveResponse(recipe.Id, recipe.Slug),
+            new Dictionary<string, string[]>());
+    }
+
+    public async Task<bool> DeleteAsync(Guid adminId, string slug, CancellationToken ct)
+    {
+        var deleted = await recipes.DeleteBySlugAsync(slug, ct) > 0;
+        if (deleted)
+        {
+            Forget(slug);
+            logger.LogInformation("Admin {UserId} deleted recipe {Slug}", adminId, slug);
+        }
+
+        return deleted;
+    }
+
+    // The public pages cache a recipe and the front page for a minute. Changes by the admin show at once.
+    private void Forget(string slug)
+    {
+        cache.Remove(RecipeCacheKeys.Detail(slug));
+        cache.Remove(RecipeCacheKeys.Home);
+    }
+}

@@ -55,6 +55,8 @@ public static class AuthEndpoints
                 IsPersistent = true,
                 ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7)
             };
+                        // Only decides what the pages show (the menu link). Every admin action is checked again in the API.
+            if (me.IsAdmin) identity.AddClaim(new Claim(ClaimTypes.Role, "Admin"));
 
             // The tokens live only inside the encrypted login cookie, never in browser JavaScript.
             properties.StoreTokens(

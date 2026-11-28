@@ -13,7 +13,11 @@ public class AccountRepository(EmmaLykkeMadDbContext db) : IAccountRepository
         db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new AccountMeResponse(u.Id, u.DisplayName))
+            .Select(u => new AccountMeResponse(
+                u.Id,
+                u.DisplayName,
+                db.UserRoles.Any(ur => ur.UserId == u.Id &&
+                    db.Roles.Any(r => r.Id == ur.RoleId && r.Name == AppRoles.Admin))))
             .FirstOrDefaultAsync(ct);
 
     public Task<int> DeleteUnconfirmedOlderThanAsync(DateTimeOffset cutoff, CancellationToken ct) =>

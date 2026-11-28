@@ -41,6 +41,16 @@ builder.Services.AddHttpClient<IRecipeApiClient, RecipeApiClient>(client =>
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
+
+// Admin calls: same safety settings as the recipe client. The token is attached per request, not here.
+builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();

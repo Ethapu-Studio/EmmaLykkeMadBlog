@@ -1,6 +1,7 @@
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
+using System.Net.Http.Headers;
 
 namespace EmmaLykkeMadBlog.Services;
 
@@ -20,11 +21,22 @@ public class RecipeApiClient(HttpClient http, ILogger<RecipeApiClient> logger)
         return GetAsync<RecipeDetailResponse>(
             "recipes.detail", $"api/recipes/{Uri.EscapeDataString(slug)}", ct);
     }
-
     
     public Task<ApiStatus> TrackViewAsync(string slug, string visitorId, CancellationToken ct) =>
         PostAsync("recipes.view",
             $"api/recipes/{Uri.EscapeDataString(slug)}/view",
             new RecipeViewRequest { VisitorId = visitorId },
             ct);
+    
+    public Task<ApiResponse<RecipeListResponse>> GetListAsync(
+        string? search, string? category, RecipeSort? sort, int page, CancellationToken ct)
+    {
+        // Every value is escaped into the query string, because search text is free input.
+        var query = new List<string> { $"page={page}" };
+        if (!string.IsNullOrWhiteSpace(search)) query.Add($"search={Uri.EscapeDataString(search)}");
+        if (!string.IsNullOrWhiteSpace(category)) query.Add($"category={Uri.EscapeDataString(category)}");
+        if (sort is not null) query.Add($"sort={sort}");
+
+        return GetAsync<RecipeListResponse>("recipes.list", $"api/recipes?{string.Join('&', query)}", ct);
+    }
 }
