@@ -1,0 +1,196 @@
+@page "/admin/opskrift/{Slug}/rediger"
+@attribute [Authorize(Roles = "Admin")]
+@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authorization
+@inject IAdminRecipeApiClient AdminApi
+@inject NavigationManager Navigation
+
+<PageTitle>Rediger opskrift – Emma Lykke</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+@* The [Authorize] above only decides who sees this page. Every real check happens in the API. *@
+<AdminPageShell Title="Rediger opskrift">
+
+    @if (Saved == "1")
+    {
+        <p class="ar-saved" role="status">Ændringerne er gemt.</p>
+    }
+
+    @if (categories is null || Form is null)
+    {
+        <section class="ar-notice" role="status">
+            <p>Opskriften kan ikke hentes lige nu. Prøv igen om lidt.</p>
+        </section>
+    }
+    else
+    {
+        @if (Form.IsPublished)
+        {
+            <p class="ar-link"><a href="/opskrift/@Uri.EscapeDataString(Slug)">Se opskriften</a></p>
+        }
+
+        <form method="post" @onsubmit="Save" @formname="edit-recipe">
+            <AntiforgeryToken />
+
+            @if (errors.Count > 0)
+            {
+                <p class="ar-summary" role="alert">Der er fejl i formularen. Ret dem, og gem igen.</p>
+            }
+
+            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" />
+
+            <div class="ar-actions">
+                <button type="submit">Gem ændringer</button>
+            </div>
+        </form>
+
+        @if (notice is not null)
+        {
+            <p class="ar-summary" role="alert">@notice</p>
+        }
+
+        @* A separate form, far from the save button. There is no confirmation step yet. *@
+        <form method="post" @onsubmit="DeleteRecipe" @formname="delete-recipe" class="ar-delete">
+            <AntiforgeryToken />
+            <p>Sletter opskriften for altid. Det kan ikke fortrydes.</p>
+            <button type="submit">Slet opskrift</button>
+        </form>
+    }
+
+</AdminPageShell>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    // The name "Form" matters: the input names in RecipeFormFields start with "Form.".
+    [SupplyParameterFromForm(FormName = "edit-recipe")] public AdminRecipeForm? Form { get; set; }
+
+    [SupplyParameterFromQuery(Name = "gemt")] public string? Saved { get; set; }
+
+    private IReadOnlyList<AdminCategoryResponse>? categories;
+    private IReadOnlyDictionary<string, string[]> errors = new Dictionary<string, string[]>();
+    private string? notice;
+
+    private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await TokenAsync();
+        if (token is null)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        var categoryResult = await AdminApi.GetCategoriesAsync(token, RequestAborted);
+        if (categoryResult.Status == ApiStatus.Denied)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        categories = categoryResult.Status == ApiStatus.Ok ? categoryResult.Value : null;
+
+        // When the form is saved, the browser's text is already in Form. Only a first visit reads the recipe.
+        if (Form is null)
+        {
+            var recipeResult = await AdminApi.GetRecipeAsync(token, Slug, RequestAborted);
+
+            switch (recipeResult.Status)
+            {
+                case ApiStatus.Ok:
+                    Form = AdminRecipeFormMapper.ToForm(recipeResult.Value!.Recipe);
+                    break;
+                case ApiStatus.NotFound:
+                    Navigation.NotFound();
+                    return;
+                case ApiStatus.Denied:
+                    Navigation.NavigateTo("/");
+                    return;
+            }
+        }
+
+        Form?.EnsureRows();
+    }
+
+    private async Task Save()
+    {
+        notice = null;
+
+        // Typos in numbers are answered here, before the API is called.
+        var local = new Dictionary<string, string[]>();
+        var request = AdminRecipeFormMapper.ToRequest(Form!, local);
+        if (local.Count > 0)
+        {
+            errors = local;
+            return;
+        }
+
+        var token = await TokenAsync();
+        if (token is null)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        var result = await AdminApi.UpdateRecipeAsync(token, Slug, request, RequestAborted);
+
+        switch (result.Status)
+        {
+            case ApiStatus.Ok:
+                // Redirect after saving, so a reload cannot save twice.
+                Navigation.NavigateTo(Form!.IsPublished
+                    ? $"/opskrift/{Uri.EscapeDataString(result.Value!.Slug)}"
+                    : $"/admin/opskrift/{Uri.EscapeDataString(Slug)}/rediger?gemt=1");
+                break;
+
+            case ApiStatus.Invalid:
+                errors = result.Errors ?? errors;
+                break;
+
+            case ApiStatus.NotFound:
+                Navigation.NotFound();
+                break;
+
+            case ApiStatus.Denied:
+                Navigation.NavigateTo("/");
+                break;
+
+            default:
+                notice = "Ændringerne kunne ikke gemmes lige nu. Prøv igen om lidt.";
+                break;
+        }
+    }
+
+    private async Task DeleteRecipe()
+    {
+        notice = null;
+
+        var token = await TokenAsync();
+        if (token is null)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        var status = await AdminApi.DeleteRecipeAsync(token, Slug, RequestAborted);
+
+        if (status is ApiStatus.Ok or ApiStatus.NotFound or ApiStatus.Denied)
+            Navigation.NavigateTo("/opskrifter"); // gone (or not yours to delete): nothing more to do here
+        else
+            notice = "Opskriften kunne ikke slettes lige nu. Prøv igen om lidt.";
+    }
+
+    // The API token lives in the encrypted login cookie and is only read here, on the server.
+    private async Task<string?> TokenAsync() =>
+        HttpContext is null ? null : await HttpContext.GetTokenAsync("access_token");
+}
