@@ -1,3 +1,4 @@
+
 name: CD
 
 on:
@@ -52,7 +53,7 @@ jobs:
       - name: Deploy frontend
         shell: powershell
         run: |
-          $frontendPath = "C:\ActiveServers\Sk0v.dk\Emma\Frontend"
+          $frontendPath = "C:\ActiveServers\EmmaLykke.dk\Emma\Frontend"
           $appPool = "EmmaLykkeMadBlog"
           $site = "EmmaLykkeMadBlog"
 
@@ -91,8 +92,7 @@ jobs:
       - name: Deploy API
         shell: powershell
         run: |
-          $apiPath = "C:\ActiveServers\Sk0v.dk\Emma\API"
-          $serviceName = "EmmaLykkeMadBlogApi"
+          $apiPath = "C:\ActiveServers\EmmaLykke.dk\Emma\Api"
 
           New-Item -ItemType Directory -Force -Path $apiPath | Out-Null
 
@@ -107,16 +107,5 @@ jobs:
           robocopy ".\publish\api" $apiPath /MIR /R:3 /W:5 /XF appsettings.Production.json
 
           if ($LASTEXITCODE -gt 7) {
-              throw "API deployment failed. Robocopy exit code: $LASTEXITCODE"
+              exit $LASTEXITCODE
           }
-          Write-Host "API copied successfully. Robocopy exit code: $LASTEXITCODE"
-
-          if ($service) {
-              Write-Host "Starting $serviceName..."
-              Start-Service -Name $serviceName
-          }
-
-          Write-Host "API deployment completed successfully."
-
-          # Stop Robocopy's exit code 1 from failing the step
-          $global:LASTEXITCODE = 0
