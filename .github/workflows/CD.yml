@@ -96,13 +96,18 @@ jobs:
         shell: powershell
         run: |
           $apiPath = "C:\ActiveServers\EmmaLykke.dk\Emma\Api"
+          $serviceName = "EmmaLykkeMadBlogApi"
+
+          Stop-Service -Name $serviceName
 
           New-Item -ItemType Directory -Force -Path $apiPath | Out-Null
 
-          robocopy ".\publish\api" $apiPath /MIR
+          robocopy ".\publish\api" $apiPath /MIR /R:3 /W:5
 
           if ($LASTEXITCODE -gt 7) {
               exit $LASTEXITCODE
           }
+
+          Start-Service -Name $serviceName
 
           exit 0
