@@ -24,7 +24,10 @@ public class AdminRecipeForm
 
     public bool IsPublished { get; set; }
     public bool IsFavorite { get; set; }
-
+    
+    // The picture: the file itself arrives as the form file "ImageFile" and is read from the request, not from here.
+    public string? ImageAlt { get; set; }
+    public bool RemoveImage { get; set; }
     public List<AdminIngredientRow> Ingredients { get; set; } = new();
     public List<string> Steps { get; set; } = new();
 
@@ -34,4 +37,4 @@ public class AdminRecipeForm
         while (Ingredients.Count < minimum) Ingredients.Add(new AdminIngredientRow());
         while (Steps.Count < minimum) Steps.Add("");
     }
-}
+} 

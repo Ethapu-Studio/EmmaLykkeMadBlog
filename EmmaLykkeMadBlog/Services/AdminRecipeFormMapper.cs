@@ -1,6 +1,7 @@
 using System.Globalization;
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Utility.Models;
+using Microsoft.AspNetCore.Http;
 
 namespace EmmaLykkeMadBlog.Services;
 
@@ -27,6 +28,7 @@ public static class AdminRecipeFormMapper
         SaturatedFatG = ParseDecimal(form.SaturatedFatG, "SaturatedFatG", errors),
         IsPublished = form.IsPublished,
         IsFavorite = form.IsFavorite,
+        ImageAlt = form.ImageAlt,
         Ingredients = form.Ingredients.Select((row, index) => new AdminRecipeIngredientRequest
         {
             Name = row.Name ?? "",
@@ -60,6 +62,7 @@ public static class AdminRecipeFormMapper
         SaturatedFatG = Text(r.SaturatedFatG),
         IsPublished = r.IsPublished,
         IsFavorite = r.IsFavorite,
+        ImageAlt = r.ImageAlt,
         Ingredients = r.Ingredients.Select(i => new AdminIngredientRow
         {
             Name = i.Name,
@@ -69,6 +72,28 @@ public static class AdminRecipeFormMapper
             Group = i.GroupName
         }).ToList(),
         Steps = r.Steps.ToList()
+    };
+    
+    // The chosen picture, if any, with the quick checks that save a round trip. The API checks everything again.
+    public static IFormFile? ReadImage(HttpContext? http, AdminRecipeForm form, Dictionary<string, string[]> errors)
+    {
+        var file = http?.Request.HasFormContentType == true ? http.Request.Form.Files.GetFile("ImageFile") : null;
+        if (file is null || file.Length == 0) return null;
+
+        if (file.Length > RecipeImageSpec.MaxUploadBytes) errors["Image"] = ["too_large"];
+        else if (string.IsNullOrWhiteSpace(form.ImageAlt)) errors["ImageAlt"] = ["required"];
+
+        return file;
+    }
+
+    // The error code to show when a picture upload did not succeed, or null when it did.
+    public static string? ImageProblem(ApiResponse<AdminRecipeImageResponse> result) => result.Status switch
+    {
+        ApiStatus.Ok => null,
+        ApiStatus.Invalid => result.Errors is not null && result.Errors.TryGetValue("Image", out var codes) && codes.Length > 0
+            ? codes[0]
+            : "invalid_image",
+        _ => "unavailable"
     };
 
     private static string? Text(decimal? value) => value?.ToString("0.##", Danish);

@@ -23,6 +23,9 @@
         var item = ingredients[i];
 
         <div class="re-row" @key="item">
+            @* Not shown. Carries a heading like "Til dejen" through the form, so editing never loses it. *@
+            <input type="hidden" name="@($"Form.Ingredients[{index}].Group")" value="@item.Data.Group" />
+
             <input class="re-amount" type="text" inputmode="decimal" maxlength="12" autocomplete="off"
                    name="@($"Form.Ingredients[{index}].Amount")" value="@item.Data.Amount"
                    placeholder="Mængde" aria-label="@($"Mængde, ingrediens {index + 1}")"
@@ -35,6 +38,11 @@
                 @foreach (var unit in RecipeUnits.All)
                 {
                     <option value="@unit" selected="@(item.Data.Unit == unit)">@unit</option>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.Data.Unit) && !RecipeUnits.All.Contains(item.Data.Unit))
+                {
+                    @* An older unit that is not in the list is shown as it is, and flagged when saving. *@
+                    <option value="@item.Data.Unit" selected>@item.Data.Unit</option>
                 }
             </select>
 

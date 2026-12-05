@@ -73,14 +73,16 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
     // For admin calls. The token is attached to this one request only, never to the shared client.
     // 400 becomes Invalid with the API's error codes, 401 and 403 become Denied.
     protected async Task<ApiResponse<TResult>> SendAsync<TResult>(
-        HttpMethod method, string operation, string relativeUrl, string accessToken, object? body, CancellationToken ct)
+        HttpMethod method, string operation, string relativeUrl, string accessToken, object? body, CancellationToken ct,
+        HttpContent? rawContent = null)
         where TResult : class
     {
         try
         {
             using var request = new HttpRequestMessage(method, relativeUrl);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            if (body is not null) request.Content = JsonContent.Create(body);
+            if (rawContent is not null) request.Content = rawContent; // sent as it is (a picture)
+            else if (body is not null) request.Content = JsonContent.Create(body);
 
             using var response = await http.SendAsync(request, ct);
 

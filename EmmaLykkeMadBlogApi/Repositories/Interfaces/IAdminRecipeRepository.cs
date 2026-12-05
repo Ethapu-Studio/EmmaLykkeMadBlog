@@ -13,6 +13,7 @@ public interface IAdminRecipeRepository
     Task<Recipe?> GetBySlugForUpdateAsync(string slug, CancellationToken ct);
     // Deletes in one call. The recipe's ingredients, steps, tags and view counts go with it (database cascade).
     Task<int> DeleteBySlugAsync(string slug, CancellationToken ct);
+    Task<string?> GetImagePathAsync(string slug, CancellationToken ct);
     void Add(Recipe recipe);
     Task SaveChangesAsync(CancellationToken ct);
 }

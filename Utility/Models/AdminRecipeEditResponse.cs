@@ -1,4 +1,7 @@
 namespace EmmaLykkeMadBlog.Utility.Models;
 
 // One recipe in the shape of the form, so the edit page can fill itself. Drafts are included.
-public record AdminRecipeEditResponse(string Slug, AdminRecipeSaveRequest Recipe);
+public record AdminRecipeEditResponse(
+    string Slug,
+    string? ImagePath, 
+    AdminRecipeSaveRequest Recipe);

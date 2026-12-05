@@ -6,8 +6,18 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using EmmaLykkeMadBlog.Endpoints;
+using EmmaLykkeMadBlog.Utility.Models;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
+
+
+// Nothing posted to the frontend may be bigger than this: a picture is at most 8 MB, plus the text fields.
+const int MaxRequestBytes = 12 * 1024 * 1024;
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBytes);
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = MaxRequestBytes);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -24,6 +34,13 @@ if (!string.IsNullOrWhiteSpace(keyPath))
 // API client: only the frontend's server talks to the API.
 var apiBaseUrl = builder.Configuration["Api:BaseUrl"]
     ?? throw new InvalidOperationException("Api:BaseUrl is not configured.");
+
+
+// Recipe images are written by the API into this folder. The frontend only reads them (served at /media below).
+var mediaRoot = builder.Configuration["Media:RootPath"]
+    ?? throw new InvalidOperationException("Media:RootPath is not configured.");
+if (!Directory.Exists(mediaRoot))
+    throw new InvalidOperationException("The Media:RootPath folder does not exist.");
 
 builder.Services.AddHttpClient<IAuthApiClient, AuthApiClient>(client =>
 {
@@ -109,6 +126,33 @@ app.Use(async (context, next) =>
 });
 
 app.UseHttpsRedirection();
+
+
+// Recipe images: only .webp files from the media folder. Any other file type is not served.
+// File names are random and a new upload always gets a new name, so a long cache is safe.
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(mediaRoot),
+    RequestPath = MediaUrls.RequestPath,
+    ContentTypeProvider = new FileExtensionContentTypeProvider(
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [".webp"] = "image/webp" }),
+    ServeUnknownFileTypes = false,
+    OnPrepareResponse = context =>
+        context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
+});
+
+
+// Everything under /media that was not served above is a plain 404.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments(MediaUrls.RequestPath))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next();
+});
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

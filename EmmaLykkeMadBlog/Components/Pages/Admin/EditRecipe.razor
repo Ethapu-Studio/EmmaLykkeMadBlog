@@ -36,7 +36,7 @@
             <p class="ar-link"><a href="/opskrift/@Uri.EscapeDataString(Slug)">Se opskriften</a></p>
         }
 
-        <form method="post" @onsubmit="Save" @formname="edit-recipe">
+        <form method="post" enctype="multipart/form-data" @onsubmit="Save" @formname="edit-recipe">
             <AntiforgeryToken />
 
             @if (errors.Count > 0)
@@ -44,8 +44,7 @@
                 <p class="ar-summary" role="alert">Der er fejl i formularen. Ret dem, og gem igen.</p>
             }
 
-            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" />
-
+            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" CurrentImagePath="@currentImagePath" ImageMessage="@imageMessage" />
             <div class="ar-actions">
                 <button type="submit">Gem ændringer</button>
             </div>
@@ -75,11 +74,14 @@
     [SupplyParameterFromForm(FormName = "edit-recipe")] public AdminRecipeForm? Form { get; set; }
 
     [SupplyParameterFromQuery(Name = "gemt")] public string? Saved { get; set; }
-
+    
+    // Set when a picture was rejected right after the recipe was saved.
+    [SupplyParameterFromQuery(Name = "billede")] public string? ImageCode { get; set; }
     private IReadOnlyList<AdminCategoryResponse>? categories;
     private IReadOnlyDictionary<string, string[]> errors = new Dictionary<string, string[]>();
     private string? notice;
-
+    private string? currentImagePath;
+    private string? imageMessage;
     private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
 
     protected override async Task OnInitializedAsync()
@@ -101,23 +103,29 @@
         categories = categoryResult.Status == ApiStatus.Ok ? categoryResult.Value : null;
 
         // When the form is saved, the browser's text is already in Form. Only a first visit reads the recipe.
-        if (Form is null)
-        {
-            var recipeResult = await AdminApi.GetRecipeAsync(token, Slug, RequestAborted);
+        // When the form is saved, the browser's text is already in Form. Only a first visit reads the recipe.
+        // The recipe is read on every request: the picture shown here must always be the one the API has, never a
+        // value that came back from the browser. The text fields are only filled on a first visit; when the form
+        // is saved, the browser's text is already in Form.
+        var recipeResult = await AdminApi.GetRecipeAsync(token, Slug, RequestAborted);
 
-            switch (recipeResult.Status)
-            {
-                case ApiStatus.Ok:
-                    Form = AdminRecipeFormMapper.ToForm(recipeResult.Value!.Recipe);
-                    break;
-                case ApiStatus.NotFound:
-                    Navigation.NotFound();
-                    return;
-                case ApiStatus.Denied:
-                    Navigation.NavigateTo("/");
-                    return;
-            }
+        switch (recipeResult.Status)
+        {
+            case ApiStatus.Ok:
+                currentImagePath = recipeResult.Value!.ImagePath;
+                Form ??= AdminRecipeFormMapper.ToForm(recipeResult.Value.Recipe);
+                break;
+            case ApiStatus.NotFound:
+                Navigation.NotFound();
+                return;
+            case ApiStatus.Denied:
+                Navigation.NavigateTo("/");
+                return;
         }
+
+        // The message is only shown when the page is opened, not again after a later save of the form.
+        if (ImageCode is not null && HttpContext?.Request.Method == "GET")
+            imageMessage = "Opskriften er gemt, men billedet blev ikke gemt. " + AdminRecipeErrorTexts.Danish("Image", ImageCode);
 
         Form?.EnsureRows();
     }
@@ -129,6 +137,8 @@
         // Typos in numbers are answered here, before the API is called.
         var local = new Dictionary<string, string[]>();
         var request = AdminRecipeFormMapper.ToRequest(Form!, local);
+        var file = AdminRecipeFormMapper.ReadImage(HttpContext, Form!, local);
+        
         if (local.Count > 0)
         {
             errors = local;
@@ -142,16 +152,55 @@
             return;
         }
 
+        // "Fjern billedet": the picture goes first, because the save would still demand a description for it.
+        // A newly chosen picture wins over the tick.
+        if (Form!.RemoveImage && file is null && currentImagePath is not null)
+        {
+            var removed = await AdminApi.DeleteImageAsync(token, Slug, RequestAborted);
+
+            if (removed == ApiStatus.Denied)
+            {
+                Navigation.NavigateTo("/");
+                return;
+            }
+
+            if (removed is not (ApiStatus.Ok or ApiStatus.NotFound))
+            {
+                notice = "Billedet kunne ikke fjernes lige nu. Prøv igen om lidt.";
+                return;
+            }
+
+            currentImagePath = null;
+            request.ImageAlt = null;
+        }
+
         var result = await AdminApi.UpdateRecipeAsync(token, Slug, request, RequestAborted);
 
         switch (result.Status)
         {
             case ApiStatus.Ok:
+            {
+                // The recipe is saved. Now the new picture, if one was chosen. If it is rejected, this page opens
+                // again with the reason and the recipe stays saved.
+                if (file is not null)
+                {
+                    await using var stream = file.OpenReadStream();
+                    var problem = AdminRecipeFormMapper.ImageProblem(
+                        await AdminApi.UploadImageAsync(token, Slug, stream, RequestAborted));
+
+                    if (problem is not null)
+                    {
+                        Navigation.NavigateTo($"/admin/opskrift/{Uri.EscapeDataString(Slug)}/rediger?billede={Uri.EscapeDataString(problem)}");
+                        break;
+                    }
+                }
+
                 // Redirect after saving, so a reload cannot save twice.
                 Navigation.NavigateTo(Form!.IsPublished
                     ? $"/opskrift/{Uri.EscapeDataString(result.Value!.Slug)}"
                     : $"/admin/opskrift/{Uri.EscapeDataString(Slug)}/rediger?gemt=1");
                 break;
+            }
 
             case ApiStatus.Invalid:
                 errors = result.Errors ?? errors;

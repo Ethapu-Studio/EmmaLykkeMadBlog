@@ -49,7 +49,7 @@
             <div class="rp-media">
                 @if (!string.IsNullOrEmpty(recipe.ImagePath))
                 {
-                    <img src="@ImageUrl(recipe.ImagePath)" alt="@(recipe.ImageAlt ?? recipe.Title)" decoding="async" fetchpriority="high" />
+                    <img src="@MediaUrls.Main(recipe.ImagePath)" alt="@(recipe.ImageAlt ?? recipe.Title)" width="@RecipeImageSpec.MainWidth" height="@RecipeImageSpec.MainHeight" decoding="async" fetchpriority="high" />
                 }
                 else
                 {
@@ -150,9 +150,6 @@ else if (unavailable)
                 break;
         }
     }
-
-    // TODO: same placeholder as Home.razor. Image serving is decided later; then both use one shared helper.
-    private static string ImageUrl(string imagePath) => "/media/" + imagePath;
 
     private static string AmountText(RecipeIngredientResponse i) =>
         i.Amount is null ? (i.Unit ?? "") : $"{Format(i.Amount.Value)} {i.Unit}".Trim();

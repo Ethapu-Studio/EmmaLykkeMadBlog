@@ -9,15 +9,16 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace EmmaLykkeMadBlog.Controllers;
 
 // Admin only. The policy sits on the whole class (default deny), so no endpoint can be forgotten.
-// The body is capped at 64 KB and requests are rate limited per user.
+// Request bodies are capped per action (64 KB of JSON, 8 MB for an image) and requests are rate limited per user.
 [ApiController]
 [Authorize(Policy = AppPolicies.AdminOnly)]
 [EnableRateLimiting("admin")]
-[RequestSizeLimit(65_536)]
 [Route("api/admin/recipes")]
-public class AdminRecipesController(IAdminRecipeService recipes) : ControllerBase
+public class AdminRecipesController(IAdminRecipeService recipes, IRecipeImageService images) : ControllerBase
 {
+    private const int JsonBodyLimit = 65_536;
     [HttpPost]
+    [RequestSizeLimit(JsonBodyLimit)]
     public async Task<ActionResult<AdminRecipeSaveResponse>> Create(
         AdminRecipeSaveRequest request, CancellationToken ct)
     {
@@ -48,6 +49,7 @@ public class AdminRecipesController(IAdminRecipeService recipes) : ControllerBas
     }
 
     [HttpPut("{slug}")]
+    [RequestSizeLimit(JsonBodyLimit)]
     public async Task<ActionResult<AdminRecipeSaveResponse>> Update(
         string slug, AdminRecipeSaveRequest request, CancellationToken ct)
     {
@@ -71,5 +73,32 @@ public class AdminRecipesController(IAdminRecipeService recipes) : ControllerBas
             return Unauthorized();
 
         return await recipes.DeleteAsync(adminId, slug, ct) ? NoContent() : NotFound();
+    }
+
+    
+    // The body is the raw image file. What it really is gets decided from its bytes, never from its headers or name.
+    [HttpPut("{slug}/image")]
+    [RequestSizeLimit(RecipeImageSpec.MaxUploadBytes)]
+    public async Task<ActionResult<AdminRecipeImageResponse>> SetImage(string slug, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
+            return Unauthorized();
+
+        var result = await images.SetAsync(adminId, slug, Request.Body, ct);
+
+        if (result.ImagePath is not null) return Ok(new AdminRecipeImageResponse(result.ImagePath));
+        if (result.ErrorCode == "not_found") return NotFound();
+
+        return ValidationProblem(new ValidationProblemDetails(
+            new Dictionary<string, string[]> { ["Image"] = [result.ErrorCode!] }));
+    }
+
+    [HttpDelete("{slug}/image")]
+    public async Task<IActionResult> RemoveImage(string slug, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
+            return Unauthorized();
+
+        return await images.RemoveAsync(adminId, slug, ct) ? NoContent() : NotFound();
     }
 }

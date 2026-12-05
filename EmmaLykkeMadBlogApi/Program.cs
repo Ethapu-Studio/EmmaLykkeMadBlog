@@ -15,6 +15,7 @@ using System.Threading.RateLimiting;
 using EmmaLykkeMadBlog.Infrastructure.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using EmmaLykkeMadBlog.Infrastructure.Media;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -148,8 +149,20 @@ builder.Services.AddHostedService<PopularRecipeJob>();
 builder.Services.AddScoped<IAdminRecipeService, AdminRecipeService>();
 builder.Services.AddScoped<IAdminRecipeRepository, AdminRecipeRepository>();
 
+// Recipe images: where they are stored, how they are checked, and the service behind the image endpoints.
+builder.Services.Configure<MediaOptions>(builder.Configuration.GetSection(MediaOptions.SectionName));
+if (string.IsNullOrWhiteSpace(builder.Configuration["Media:RootPath"]))
+    throw new InvalidOperationException("Media:RootPath is not configured.");
+
+builder.Services.AddSingleton<IImageProcessor, SkiaImageProcessor>();
+builder.Services.AddSingleton<IMediaStorage, FileMediaStorage>();
+builder.Services.AddScoped<IRecipeImageService, RecipeImageService>();
+builder.Services.AddScoped<IRecipeImageRepository, RecipeImageRepository>();
+
 var app = builder.Build();
 
+// Opens the media folder now, so a wrong path stops the API at startup instead of at the first upload.
+app.Services.GetRequiredService<IMediaStorage>();
 
 // Development only: sample recipes when the recipe table is empty.
 if (app.Environment.IsDevelopment())

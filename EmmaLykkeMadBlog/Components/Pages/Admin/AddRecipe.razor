@@ -31,7 +31,7 @@
     }
     else
     {
-        <form method="post" @onsubmit="Save" @formname="add-recipe">
+                <form method="post" enctype="multipart/form-data" @onsubmit="Save" @formname="add-recipe">
             <AntiforgeryToken />
 
             @if (errors.Count > 0)
@@ -97,6 +97,7 @@
         // Typos in numbers are answered here, before the API is called.
         var local = new Dictionary<string, string[]>();
         var request = AdminRecipeFormMapper.ToRequest(Form!, local);
+        var file = AdminRecipeFormMapper.ReadImage(HttpContext, Form!, local);
         if (local.Count > 0)
         {
             errors = local;
@@ -115,11 +116,30 @@
         switch (result.Status)
         {
             case ApiStatus.Ok:
+            {
+                var slug = result.Value!.Slug;
+
+                // The recipe is saved. Now the picture, if one was chosen. A rejected picture never loses the recipe:
+                // the edit page opens with the reason, and the picture can be chosen again there.
+                if (file is not null)
+                {
+                    await using var stream = file.OpenReadStream();
+                    var problem = AdminRecipeFormMapper.ImageProblem(
+                        await AdminApi.UploadImageAsync(token, slug, stream, RequestAborted));
+
+                    if (problem is not null)
+                    {
+                        Navigation.NavigateTo($"/admin/opskrift/{Uri.EscapeDataString(slug)}/rediger?billede={Uri.EscapeDataString(problem)}");
+                        break;
+                    }
+                }
+
                 // Redirect after saving, so a reload cannot save the same recipe twice.
                 Navigation.NavigateTo(Form!.IsPublished
-                    ? $"/opskrift/{Uri.EscapeDataString(result.Value!.Slug)}"
+                    ? $"/opskrift/{Uri.EscapeDataString(slug)}"
                     : "/admin/opskrift/ny?gemt=kladde");
                 break;
+            }
 
             case ApiStatus.Invalid:
                 errors = result.Errors ?? errors;

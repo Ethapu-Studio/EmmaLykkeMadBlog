@@ -13,8 +13,8 @@ namespace EmmaLykkeMadBlog.Services;
 // All rules for what an admin may save live here. The form and the controller trust nothing and check nothing.
 // Errors are codes keyed by field (e.g. "Ingredients[2].Unit"), so the page chooses the wording.
 public class AdminRecipeService(
-    IAdminRecipeRepository recipes, IMemoryCache cache, TimeProvider clock, ILogger<AdminRecipeService> logger)
-    : IAdminRecipeService
+    IAdminRecipeRepository recipes, IMediaStorage media, IMemoryCache cache, TimeProvider clock,
+    ILogger<AdminRecipeService> logger) : IAdminRecipeService
 {
     private const int MaxIngredients = 60;
     private const int MaxSteps = 40;
@@ -52,6 +52,7 @@ public class AdminRecipeService(
         CheckText(errors, "Title", r.Title, 200, required: true);
         CheckText(errors, "ShortDescription", r.ShortDescription, 500, required: true);
         CheckText(errors, "Introduction", r.Introduction, 5000, required: false, multiline: true);
+        CheckText(errors, "ImageAlt", r.ImageAlt, 200, required: false);
 
         CheckRange(errors, "PrepMinutes", r.PrepMinutes, 0, 1440);
         CheckRange(errors, "CookMinutes", r.CookMinutes, 0, 1440);
@@ -187,6 +188,7 @@ public class AdminRecipeService(
         recipe.SaturatedFatG = r.SaturatedFatG;
         recipe.IsPublished = r.IsPublished;
         recipe.IsFavorite = r.IsFavorite;
+        recipe.ImageAlt = string.IsNullOrWhiteSpace(r.ImageAlt) ? null : r.ImageAlt.Trim();
         recipe.UpdatedAt = now;
 
         // The published date is set the first time the recipe goes live and kept after that.
@@ -212,7 +214,7 @@ public class AdminRecipeService(
         }));
     }
 
-    private static AdminRecipeEditResponse ToEditResponse(Recipe r) => new(r.Slug, new AdminRecipeSaveRequest
+    private static AdminRecipeEditResponse ToEditResponse(Recipe r) => new(r.Slug, r.ImagePath, new AdminRecipeSaveRequest
     {
         Title = r.Title,
         ShortDescription = r.ShortDescription,
@@ -231,6 +233,7 @@ public class AdminRecipeService(
         SaturatedFatG = r.SaturatedFatG,
         IsPublished = r.IsPublished,
         IsFavorite = r.IsFavorite,
+        ImageAlt = r.ImageAlt,
         Ingredients = r.Ingredients
             .OrderBy(i => i.SortOrder)
             .Select(i => new AdminRecipeIngredientRequest
@@ -300,6 +303,10 @@ public class AdminRecipeService(
 
         var errors = Validate(request);
 
+        // A recipe that has an image must keep a description of it.
+        if (recipe.ImagePath is not null && string.IsNullOrWhiteSpace(request.ImageAlt))
+            AddError(errors, "ImageAlt", "required");
+
         var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
         if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
 
@@ -317,9 +324,12 @@ public class AdminRecipeService(
 
     public async Task<bool> DeleteAsync(Guid adminId, string slug, CancellationToken ct)
     {
+        var imagePath = await recipes.GetImagePathAsync(slug, ct);
+
         var deleted = await recipes.DeleteBySlugAsync(slug, ct) > 0;
         if (deleted)
         {
+            if (imagePath is not null) media.DeleteRecipeImage(imagePath);
             Forget(slug);
             logger.LogInformation("Admin {UserId} deleted recipe {Slug}", adminId, slug);
         }
@@ -327,10 +337,5 @@ public class AdminRecipeService(
         return deleted;
     }
 
-    // The public pages cache a recipe and the front page for a minute. Changes by the admin show at once.
-    private void Forget(string slug)
-    {
-        cache.Remove(RecipeCacheKeys.Detail(slug));
-        cache.Remove(RecipeCacheKeys.Home);
-    }
+    private void Forget(string slug) => cache.ForgetRecipe(slug);
 }

@@ -30,6 +30,38 @@
             @TextField("Portioner", "Servings", Form.Servings, 3, "numeric")
         </div>
     </section>
+    
+        <section class="rf-block" aria-labelledby="rf-image-title">
+        <h2 id="rf-image-title">Billede</h2>
+
+        @if (!string.IsNullOrEmpty(CurrentImagePath))
+        {
+            <img class="rf-image-preview" src="@MediaUrls.Thumb(CurrentImagePath)" width="@RecipeImageSpec.ThumbWidth" height="@RecipeImageSpec.ThumbHeight" alt="Nuværende billede" />
+        }
+
+        @if (ImageMessage is not null)
+        {
+            <p class="rf-error" role="alert">@ImageMessage</p>
+        }
+
+        <label class="rf-field">
+            <span class="rf-label">@(string.IsNullOrEmpty(CurrentImagePath) ? "Vælg billede" : "Skift billede")</span>
+            <input type="file" name="ImageFile" accept="image/jpeg,image/png,image/webp" />
+            @Error("Image")
+        </label>
+        <p class="rf-hint">JPEG, PNG eller WebP, højst 8 MB. Billedet beskæres til 4:3 i midten og skal være mindst 1600 × 1200 pixels efter beskæring.</p>
+
+        <p class="rf-hint">Beskriv billedet kort, til skærmlæsere. Beskrivelsen skal udfyldes, når opskriften har et billede.</p>
+        @TextField("Billedbeskrivelse", "ImageAlt", Form.ImageAlt, 200)
+
+        @if (!string.IsNullOrEmpty(CurrentImagePath))
+        {
+            <label class="rf-check">
+                <input type="checkbox" name="Form.RemoveImage" value="true" />
+                <span>Fjern billedet</span>
+            </label>
+        }
+    </section>
 
     <RecipeRowsEditor Ingredients="Form.Ingredients" Steps="Form.Steps" Errors="RowErrors()" />
 
@@ -65,6 +97,9 @@
 @code {
     [Parameter, EditorRequired] public AdminRecipeForm Form { get; set; } = null!;
     [Parameter, EditorRequired] public IReadOnlyList<AdminCategoryResponse> Categories { get; set; } = [];
+    // Only the edit page sets these: the picture the recipe has now, and a message about a picture that was rejected.
+    [Parameter] public string? CurrentImagePath { get; set; }
+    [Parameter] public string? ImageMessage { get; set; }
     [Parameter] public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
 
     private string? ErrorFor(string key) =>
@@ -155,6 +190,19 @@
     .rf summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
     .rf-error { font-size: .85rem; color: #9b2c2c; }
+
+    .rf-hint { margin: 0 0 .75rem; font-size: .85rem; line-height: 1.5; color: var(--color-muted); }
+
+    .rf input[type="file"] { font: inherit; font-size: .95rem; }
+
+    .rf-image-preview {
+        display: block;
+        width: 100%;
+        max-width: 20rem;
+        height: auto;
+        margin-bottom: 1rem;
+        border-radius: 4px;
+    }
 
     .rf-trio {
         display: grid;

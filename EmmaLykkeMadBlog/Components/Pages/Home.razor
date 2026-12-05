@@ -112,16 +112,13 @@
     private RenderFragment<RecipeCardResponse> Media => recipe => @<div class="media">
         @if (!string.IsNullOrEmpty(recipe.ImagePath))
         {
-            <img src="@ImageUrl(recipe.ImagePath)" alt="@(recipe.ImageAlt ?? recipe.Title)" loading="lazy" decoding="async" />
+            <img src="@MediaUrls.Main(recipe.ImagePath)" alt="@(recipe.ImageAlt ?? recipe.Title)" width="@RecipeImageSpec.MainWidth" height="@RecipeImageSpec.MainHeight" loading="lazy" decoding="async" />
         }
         else
         {
             <div class="ph" aria-hidden="true"></div>
         }
     </div>;
-
-    // TODO: image serving is not built yet and decided later. No recipe has an image today.
-    private static string ImageUrl(string imagePath) => "/media/" + imagePath;
 
     private static string RecipeCountText(int count) => count == 1 ? "1 opskrift" : $"{count} opskrifter";
 }

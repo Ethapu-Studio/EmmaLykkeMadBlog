@@ -11,6 +11,20 @@ public static class AdminRecipeErrorTexts
         if (field == "CategorySlug") return "Vælg en kategori.";
         if (field.EndsWith(".Amount") && code == "required") return "Angiv en mængde til enheden.";
         if (field.EndsWith(".Unit")) return "Vælg en enhed fra listen.";
+                if (field == "ImageAlt" && code == "required") return "Beskriv billedet kort.";
+        
+        if (field == "Image")
+            return code switch
+            {
+                "invalid_image" => "Filen kan ikke bruges som billede. Vælg en JPEG-, PNG- eller WebP-fil.",
+                "image_too_small" => "Billedet er for lille. Brug et billede på mindst 1600 × 1200 pixels (efter beskæring til 4:3).",
+                "image_too_large" => "Billedet har for mange pixels. Vælg et mindre billede.",
+                "image_bad_shape" => "Billedet er for smalt eller for bredt. Vælg et billede med et mere almindeligt format.",
+                "too_large" => "Filen er for stor. Den må højst fylde 8 MB.",
+                "alt_required" => "Tilføj en billedbeskrivelse, og vælg billedet igen.",
+                "unavailable" => "Billedet kunne ikke gemmes lige nu. Prøv igen om lidt.",
+                _ => "Billedet kunne ikke bruges."
+            };
 
         return code switch
         {

@@ -24,6 +24,7 @@ public class AdminRecipeSaveRequest
 
     public bool IsPublished { get; set; }
     public bool IsFavorite { get; set; }
+    public string? ImageAlt { get; set; }
 
     public List<AdminRecipeIngredientRequest> Ingredients { get; set; } = new();
     public List<string> Steps { get; set; } = new();

@@ -1,6 +1,7 @@
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
+using System.Net.Http.Headers;
 
 namespace EmmaLykkeMadBlog.Services;
 
@@ -36,6 +37,25 @@ public class AdminRecipeApiClient(HttpClient http, ILogger<AdminRecipeApiClient>
             ? Task.FromResult(ApiStatus.NotFound)
             : SendForStatusAsync(HttpMethod.Delete, "admin.recipes.delete", RecipeUrl(slug), accessToken, ct);
 
+        public Task<ApiResponse<AdminRecipeImageResponse>> UploadImageAsync(
+        string accessToken, string slug, Stream image, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(slug))
+            return Task.FromResult(new ApiResponse<AdminRecipeImageResponse>(ApiStatus.NotFound));
+
+        var content = new StreamContent(image);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+
+        return SendAsync<AdminRecipeImageResponse>(
+            HttpMethod.Put, "admin.recipes.image.set", RecipeUrl(slug) + "/image", accessToken, null, ct, content);
+    }
+
+    public Task<ApiStatus> DeleteImageAsync(string accessToken, string slug, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(slug)
+            ? Task.FromResult(ApiStatus.NotFound)
+            : SendForStatusAsync(
+                HttpMethod.Delete, "admin.recipes.image.delete", RecipeUrl(slug) + "/image", accessToken, ct);
+                
     // The slug comes from the address bar, so it is escaped into a relative URL.
     private static string RecipeUrl(string slug) => $"api/admin/recipes/{Uri.EscapeDataString(slug)}";
 }

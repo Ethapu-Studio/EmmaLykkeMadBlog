@@ -16,6 +16,13 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Select(c => (int?)c.Id)
             .FirstOrDefaultAsync(ct);
 
+    public async Task<string?> GetImagePathAsync(string slug, CancellationToken ct) =>
+        await db.Recipe
+            .AsNoTracking()
+            .Where(r => r.Slug == slug)
+            .Select(r => r.ImagePath)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<IReadOnlyList<string>> GetSlugsStartingWithAsync(string prefix, CancellationToken ct) =>
         await db.Recipe
             .AsNoTracking()
