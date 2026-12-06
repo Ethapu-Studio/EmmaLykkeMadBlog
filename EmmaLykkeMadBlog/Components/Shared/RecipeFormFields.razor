@@ -49,6 +49,11 @@
             <input type="file" name="ImageFile" accept="image/jpeg,image/png,image/webp" />
             @Error("Image")
         </label>
+        <div class="rf-new-preview" data-image-preview data-max-bytes="@RecipeImageSpec.MaxUploadBytes" hidden>
+            <span class="rf-label">Nyt billede (ikke gemt endnu)</span>
+            <img class="rf-image-preview" alt="Forhåndsvisning af det valgte billede" />
+            <p class="rf-error" data-image-preview-note hidden>Filen er for stor. Den må højst fylde 8 MB.</p>
+        </div>
         <p class="rf-hint">JPEG, PNG eller WebP, højst 8 MB. Billedet beskæres til 4:3 i midten og skal være mindst 1600 × 1200 pixels efter beskæring.</p>
 
         <p class="rf-hint">Beskriv billedet kort, til skærmlæsere. Beskrivelsen skal udfyldes, når opskriften har et billede.</p>
@@ -195,6 +200,13 @@
 
     .rf input[type="file"] { font: inherit; font-size: .95rem; }
 
+    
+    .rf [hidden] { display: none !important; }
+
+    /* The same 4:3 middle part the server keeps, so the preview shows what will be saved. */
+    .rf-new-preview { margin-bottom: 1rem; }
+    .rf-new-preview .rf-image-preview { aspect-ratio: 4 / 3; object-fit: cover; margin: .35rem 0 0; }
+    
     .rf-image-preview {
         display: block;
         width: 100%;

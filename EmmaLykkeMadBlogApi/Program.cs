@@ -9,7 +9,6 @@ using EmmaLykkeMadBlog.Repositories.Interfaces;
 using EmmaLykkeMadBlog.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using EmmaLykkeMadBlog.Infrastructure.Seeding;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using EmmaLykkeMadBlog.Infrastructure.Authorization;
@@ -163,15 +162,6 @@ var app = builder.Build();
 
 // Opens the media folder now, so a wrong path stops the API at startup instead of at the first upload.
 app.Services.GetRequiredService<IMediaStorage>();
-
-// Development only: sample recipes when the recipe table is empty.
-if (app.Environment.IsDevelopment())
-{
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<EmmaLykkeMadDbContext>();
-    var added = await DevelopmentRecipeSeeder.SeedAsync(db);
-    if (added > 0) app.Logger.LogInformation("Development seed: added {Count} sample recipes", added);
-}
 
 // OpenAPI
 if (app.Environment.IsDevelopment())
