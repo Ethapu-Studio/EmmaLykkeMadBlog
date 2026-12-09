@@ -1,4 +1,4 @@
-﻿using EmmaLykkeMadBlog.Repositories.Interfaces;
+using EmmaLykkeMadBlog.Repositories.Interfaces;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
 using Microsoft.Extensions.Caching.Memory;
@@ -95,5 +95,13 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
             .ToList(),
         r.RecipeTags.Select(t => t.Tag.Name).OrderBy(n => n).ToList(),
         new RecipeNutritionResponse(
-            r.Calories, r.ProteinG, r.CarbsG, r.FatG, r.FiberG, r.SugarG, r.SaltG, r.SaturatedFatG));
+            r.Calories, r.ProteinG, r.CarbsG, r.FatG, r.FiberG, r.SugarG, r.SaltG, r.SaturatedFatG))
+    {
+        Images = r.Images
+            .OrderBy(i => i.SortOrder)
+            .ThenBy(i => i.Id)
+            .Select(i => new RecipeImageResponse(
+                i.Id, i.ImagePath, i.ImageAlt, i.SortOrder))
+            .ToList()
+    };
 }

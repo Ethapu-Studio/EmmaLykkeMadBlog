@@ -1,4 +1,4 @@
-﻿using EmmaLykkeMadBlog.Infrastructure;
+using EmmaLykkeMadBlog.Infrastructure;
 using EmmaLykkeMadBlog.Infrastructure.Models;
 using EmmaLykkeMadBlog.Repositories.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
@@ -51,6 +51,7 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
             .AsNoTracking()
             .AsSplitQuery()
             .Include(r => r.Category)
+            .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
             .Include(r => r.RecipeTags).ThenInclude(rt => rt.Tag)

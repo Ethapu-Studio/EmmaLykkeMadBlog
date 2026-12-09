@@ -119,6 +119,7 @@ namespace EmmaLykkeMadBlog.Infrastructure.Models
         [Column("updated_at")]
         public DateTime UpdatedAt { get; set; }
 
+        public List<RecipeImage> Images { get; set; } = new();
         public List<RecipeIngredient> Ingredients { get; set; } = new();
         public List<RecipeStep> Steps { get; set; } = new();
         public List<RecipeTag> RecipeTags { get; set; } = new();

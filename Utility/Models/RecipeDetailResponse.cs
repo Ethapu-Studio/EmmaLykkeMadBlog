@@ -18,4 +18,7 @@ public record RecipeDetailResponse(
     IReadOnlyList<RecipeIngredientGroupResponse> IngredientGroups,
     IReadOnlyList<RecipeStepResponse> Steps,
     IReadOnlyList<string> Tags,
-    RecipeNutritionResponse Nutrition);
+    RecipeNutritionResponse Nutrition)
+{
+    public IReadOnlyList<RecipeImageResponse> Images { get; init; } = [];
+}

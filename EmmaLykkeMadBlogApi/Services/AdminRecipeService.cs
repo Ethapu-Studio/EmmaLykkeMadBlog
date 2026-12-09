@@ -245,7 +245,15 @@ public class AdminRecipeService(
                 GroupName = i.GroupName
             }).ToList(),
         Steps = r.Steps.OrderBy(s => s.StepNumber).Select(s => s.Instruction).ToList()
-    });
+    })
+    {
+        Images = r.Images
+            .OrderBy(i => i.SortOrder)
+            .ThenBy(i => i.Id)
+            .Select(i => new RecipeImageResponse(
+                i.Id, i.ImagePath, i.ImageAlt, i.SortOrder))
+            .ToList()
+    };
 
     // ---------- Slug ----------
 

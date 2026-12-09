@@ -12,6 +12,7 @@ public static class RecipeImageSpec
 
     // Limits on an upload.
     public const int MaxUploadBytes = 8 * 1024 * 1024;
+    public const int MaxImages = 10;
     public const long MaxSourcePixels = 50_000_000;
     public const double MinAspect = 0.5;
     public const double MaxAspect = 2.0;

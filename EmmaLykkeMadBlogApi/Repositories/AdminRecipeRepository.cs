@@ -47,6 +47,7 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .AsNoTracking()
             .AsSplitQuery()
             .Include(r => r.Category)
+            .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);

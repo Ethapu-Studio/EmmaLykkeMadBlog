@@ -4,4 +4,7 @@ namespace EmmaLykkeMadBlog.Utility.Models;
 public record AdminRecipeEditResponse(
     string Slug,
     string? ImagePath, 
-    AdminRecipeSaveRequest Recipe);
+    AdminRecipeSaveRequest Recipe)
+{
+    public IReadOnlyList<RecipeImageResponse> Images { get; init; } = [];
+}
