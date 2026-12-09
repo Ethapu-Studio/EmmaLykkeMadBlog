@@ -15,7 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 
 // Nothing posted to the frontend may be bigger than this: a picture is at most 8 MB, plus the text fields.
-const int MaxRequestBytes = 12 * 1024 * 1024;
+const int MaxRequestBytes = 84 * 1024 * 1024;
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBytes);
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = MaxRequestBytes);
 

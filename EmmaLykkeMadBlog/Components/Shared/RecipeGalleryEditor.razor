@@ -1,0 +1,137 @@
+@using System.Text.Json
+@using EmmaLykkeMadBlog.Utility.Models
+@using EmmaLykkeMadBlog.Services
+
+<div class="rg-editor"
+     data-gallery-editor
+     data-version="@Version"
+     data-images="@JsonSerializer.Serialize(Images, new JsonSerializerOptions(JsonSerializerDefaults.Web))"
+     data-max-images="@RecipeImageSpec.MaxImages"
+     data-max-bytes="@RecipeImageSpec.MaxUploadBytes">
+
+    <input type="hidden" name="GalleryManifest"
+           value="@AdminGalleryForm.Serialize(Version, Images)" />
+
+    <p class="rg-count" data-gallery-count></p>
+    <div class="rg-thumbs" data-gallery-thumbs></div>
+
+    <div data-gallery-selection hidden>
+        <img class="rg-preview" data-gallery-preview alt="" />
+
+        <label class="rf-field">
+            <span class="rf-label">Billedbeskrivelse</span>
+            <input type="text" maxlength="200" data-gallery-alt autocomplete="off" />
+        </label>
+
+        <div class="rg-actions">
+            <button type="button" data-gallery-action="left" aria-label="Flyt til venstre">←</button>
+            <button type="button" data-gallery-action="right" aria-label="Flyt til højre">→</button>
+            <button type="button" data-gallery-action="remove">Fjern billede</button>
+        </div>
+    </div>
+
+    <label class="rg-add">
+        Tilføj billeder
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp" data-gallery-picker />
+    </label>
+
+    <div data-gallery-files hidden></div>
+
+    <p class="rf-error" data-gallery-error role="alert"></p>
+    <p class="rf-hint">Træk billederne for at ændre rækkefølgen. Det første billede bruges som forsidebillede. Hvert billede skal have en beskrivelse.</p>
+    <p class="rf-hint">JPEG, PNG eller WebP. Højst 8 MB pr. billede og mindst 1600 × 1200 pixels efter beskæring.</p>
+
+    <noscript>Aktivér JavaScript for at redigere billederne.</noscript>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<RecipeImageResponse> Images { get; set; } = [];
+    [Parameter] public string Version { get; set; } = "";
+}
+
+<style>
+    .rg-editor .rg-thumbs {
+        display: flex;
+        gap: .6rem;
+        overflow-x: auto;
+        padding: .3rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .rg-editor .rg-thumb {
+        position: relative;
+        flex: 0 0 90px;
+        padding: 3px;
+        border: 2px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        cursor: grab;
+    }
+
+    .rg-editor .rg-thumb[aria-pressed="true"] {
+        border-color: var(--color-primary);
+    }
+
+    .rg-editor .rg-thumb img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: 3px;
+    }
+
+    .rg-editor .rg-number {
+        position: absolute;
+        top: 5px;
+        left: 5px;
+        background: var(--color-primary);
+        color: white;
+        padding: 2px 6px;
+        font-size: .7rem;
+        border-radius: 3px;
+    }
+
+    .rg-editor .rg-preview {
+        display: block;
+        width: 100%;
+        max-width: 460px;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: 4px;
+        margin-bottom: 1rem;
+    }
+
+    .rg-editor .rg-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        margin-block: 1rem;
+    }
+
+    .rg-editor .rg-actions button {
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-primary);
+        border-radius: 4px;
+        padding: .5rem .85rem;
+    }
+
+    .rg-editor .rg-add {
+        display: block;
+        margin-block: 1rem;
+        color: var(--color-primary);
+        font-weight: 600;
+    }
+
+    .rg-editor .rg-add input {
+        display: block;
+        margin-top: .5rem;
+        max-width: 100%;
+        font-weight: 400;
+    }
+
+    .rg-editor .rg-count {
+        color: var(--color-muted);
+        font-size: .85rem;
+    }
+</style>

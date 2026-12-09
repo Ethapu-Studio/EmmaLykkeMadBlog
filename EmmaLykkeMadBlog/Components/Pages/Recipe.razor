@@ -1,5 +1,6 @@
 @page "/opskrift/{slug}"
 @using System.Globalization
+@using EmmaLykkeMadBlog.Components.Shared
 @using EmmaLykkeMadBlog.DTOs
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
@@ -47,7 +48,11 @@
             </div>
 
             <div class="rp-media">
-                @if (!string.IsNullOrEmpty(recipe.ImagePath))
+                @if (recipe.Images.Count > 0)
+                {
+                    <RecipeGallery Images="recipe.Images" />
+                }
+                else if (!string.IsNullOrEmpty(recipe.ImagePath))
                 {
                     <img src="@MediaUrls.Main(recipe.ImagePath)" alt="@(recipe.ImageAlt ?? recipe.Title)" width="@RecipeImageSpec.MainWidth" height="@RecipeImageSpec.MainHeight" decoding="async" fetchpriority="high" />
                 }

@@ -56,6 +56,34 @@ public class AdminRecipeApiClient(HttpClient http, ILogger<AdminRecipeApiClient>
             : SendForStatusAsync(
                 HttpMethod.Delete, "admin.recipes.image.delete", RecipeUrl(slug) + "/image", accessToken, ct);
                 
+    public Task<ApiResponse<RecipeGalleryResponse>> AppendImageAsync(
+        string accessToken, string slug, string alt,
+        string version, Stream image, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(slug))
+            return Task.FromResult(
+                new ApiResponse<RecipeGalleryResponse>(ApiStatus.NotFound));
+
+        var content = new StreamContent(image);
+        content.Headers.ContentType =
+            new MediaTypeHeaderValue("application/octet-stream");
+
+        var url = RecipeUrl(slug) + "/images" +
+            $"?alt={Uri.EscapeDataString(alt)}" +
+            $"&version={Uri.EscapeDataString(version)}";
+
+        return SendAsync<RecipeGalleryResponse>(
+            HttpMethod.Post, "admin.recipes.images.append",
+            url, accessToken, null, ct, content);
+    }
+
+    public Task<ApiResponse<RecipeGalleryResponse>> UpdateGalleryAsync(
+        string accessToken, string slug,
+        RecipeGalleryUpdateRequest request, CancellationToken ct) =>
+        SendAsync<RecipeGalleryResponse>(
+            HttpMethod.Put, "admin.recipes.images.update",
+            RecipeUrl(slug) + "/images", accessToken, request, ct);
+
     // The slug comes from the address bar, so it is escaped into a relative URL.
     private static string RecipeUrl(string slug) => $"api/admin/recipes/{Uri.EscapeDataString(slug)}";
 }

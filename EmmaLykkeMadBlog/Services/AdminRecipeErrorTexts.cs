@@ -22,6 +22,10 @@ public static class AdminRecipeErrorTexts
                 "image_bad_shape" => "Billedet er for smalt eller for bredt. Vælg et billede med et mere almindeligt format.",
                 "too_large" => "Filen er for stor. Den må højst fylde 8 MB.",
                 "alt_required" => "Tilføj en billedbeskrivelse, og vælg billedet igen.",
+                "too_many_images" => "Du kan højst tilføje 10 billeder.",
+                "invalid_gallery" => "Kontrollér billederne og deres beskrivelser. Vælg eventuelle nye billeder igen.",
+                "gallery_changed" => "Billederne er blevet ændret. Genindlæs siden.",
+                "gallery_capacity" => "Gem fjernelsen af gamle billeder, før du tilføjer nye billeder.",
                 "unavailable" => "Billedet kunne ikke gemmes lige nu. Prøv igen om lidt.",
                 _ => "Billedet kunne ikke bruges."
             };
