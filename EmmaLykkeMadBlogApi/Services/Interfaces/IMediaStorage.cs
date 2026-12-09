@@ -7,4 +7,7 @@ public interface IMediaStorage
 
     // Deletes both files. Only paths of exactly our own shape are accepted, and a missing file is not an error.
     void DeleteRecipeImage(string relativePath);
+
+    Task SaveOwnerPortraitAsync(
+        byte[] image, CancellationToken ct);
 }

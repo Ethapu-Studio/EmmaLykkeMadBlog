@@ -20,7 +20,7 @@ public static class AdminRecipeErrorTexts
                 "image_too_small" => "Billedet er for lille. Brug et billede på mindst 1600 × 1200 pixels (efter beskæring til 4:3).",
                 "image_too_large" => "Billedet har for mange pixels. Vælg et mindre billede.",
                 "image_bad_shape" => "Billedet er for smalt eller for bredt. Vælg et billede med et mere almindeligt format.",
-                "too_large" => "Filen er for stor. Den må højst fylde 8 MB.",
+                "too_large" => "Filen er for stor. Den må højst fylde 50 MB.",
                 "alt_required" => "Tilføj en billedbeskrivelse, og vælg billedet igen.",
                 "too_many_images" => "Du kan højst tilføje 10 billeder.",
                 "invalid_gallery" => "Kontrollér billederne og deres beskrivelser. Vælg eventuelle nye billeder igen.",

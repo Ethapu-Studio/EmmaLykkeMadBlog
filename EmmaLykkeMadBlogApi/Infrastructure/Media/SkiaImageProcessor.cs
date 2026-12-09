@@ -30,6 +30,83 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         }
     }
 
+    public async Task<byte[]?> ProcessPortraitAsync(
+        byte[] bytes, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+
+        try
+        {
+            return await Task.Run(
+                () => ProcessPortrait(bytes), ct);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private byte[]? ProcessPortrait(byte[] bytes)
+    {
+        try
+        {
+            using var data = SKData.CreateCopy(bytes);
+            using var codec = SKCodec.Create(data);
+
+            if (codec is null)
+                return null;
+
+            if (codec.EncodedFormat is not
+                (SKEncodedImageFormat.Jpeg or
+                 SKEncodedImageFormat.Png or
+                 SKEncodedImageFormat.Webp))
+                return null;
+
+            if (codec.FrameCount > 1 ||
+                codec.EncodedOrigin != SKEncodedOrigin.TopLeft)
+                return null;
+
+            // The browser's cropping tool always produces
+            // exactly these dimensions.
+            if (codec.Info.Width != OwnerPortraitSpec.Width ||
+                codec.Info.Height != OwnerPortraitSpec.Height)
+                return null;
+
+            using var bitmap = SKBitmap.Decode(codec);
+
+            if (bitmap is null)
+                return null;
+
+            using var source = SKImage.FromBitmap(bitmap);
+
+            using var surface = SKSurface.Create(
+                new SKImageInfo(
+                    OwnerPortraitSpec.Width,
+                    OwnerPortraitSpec.Height,
+                    SKColorType.Rgba8888,
+                    SKAlphaType.Opaque));
+
+            surface.Canvas.Clear(SKColors.White);
+            surface.Canvas.DrawImage(
+                source, 0, 0, Sampling, null);
+
+            using var portrait = surface.Snapshot();
+
+            using var encoded = portrait.Encode(
+                SKEncodedImageFormat.Webp, MainQuality);
+
+            return encoded?.ToArray();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                "Portrait processing failed: {Error}",
+                ex.GetType().Name);
+
+            return null;
+        }
+    }
+
     private ImageProcessResult Process(byte[] bytes)
     {
         try
@@ -80,16 +157,12 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
 
     private static string? Check(int width, int height, SKRect crop)
     {
-        if (width <= 0 || height <= 0 || (long)width * height > RecipeImageSpec.MaxSourcePixels)
+        if (width <= 0 || height <= 0 ||
+            (long)width * height > RecipeImageSpec.MaxSourcePixels)
             return "image_too_large";
 
-        var aspect = width / (double)height;
-        if (aspect < RecipeImageSpec.MinAspect || aspect > RecipeImageSpec.MaxAspect)
-            return "image_bad_shape";
-
-        // The part that is kept must be at least as big as the standard image, so nothing is ever enlarged.
-        if (crop.Width < RecipeImageSpec.MainWidth || crop.Height < RecipeImageSpec.MainHeight)
-            return "image_too_small";
+        if (crop.Width <= 0 || crop.Height <= 0)
+            return "invalid_image";
 
         return null;
     }

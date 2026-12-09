@@ -37,25 +37,6 @@ public class AdminRecipeApiClient(HttpClient http, ILogger<AdminRecipeApiClient>
             ? Task.FromResult(ApiStatus.NotFound)
             : SendForStatusAsync(HttpMethod.Delete, "admin.recipes.delete", RecipeUrl(slug), accessToken, ct);
 
-        public Task<ApiResponse<AdminRecipeImageResponse>> UploadImageAsync(
-        string accessToken, string slug, Stream image, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(slug))
-            return Task.FromResult(new ApiResponse<AdminRecipeImageResponse>(ApiStatus.NotFound));
-
-        var content = new StreamContent(image);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-
-        return SendAsync<AdminRecipeImageResponse>(
-            HttpMethod.Put, "admin.recipes.image.set", RecipeUrl(slug) + "/image", accessToken, null, ct, content);
-    }
-
-    public Task<ApiStatus> DeleteImageAsync(string accessToken, string slug, CancellationToken ct) =>
-        string.IsNullOrWhiteSpace(slug)
-            ? Task.FromResult(ApiStatus.NotFound)
-            : SendForStatusAsync(
-                HttpMethod.Delete, "admin.recipes.image.delete", RecipeUrl(slug) + "/image", accessToken, ct);
-                
     public Task<ApiResponse<RecipeGalleryResponse>> AppendImageAsync(
         string accessToken, string slug, string alt,
         string version, Stream image, CancellationToken ct)

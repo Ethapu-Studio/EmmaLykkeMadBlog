@@ -4,6 +4,7 @@
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
 @inject IRecipeApiClient RecipeApi
+@inject EmmaLykkeMadBlog.Services.OwnerPortraitReader PortraitReader
 
 <PageTitle>Emma Lykke – Sunde opskrifter fra en klinisk diætist</PageTitle>
 <HeadContent>
@@ -11,6 +12,17 @@
 </HeadContent>
 
 <div class="home">
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            @if (PortraitMessage is not null)
+            {
+                <p class="portrait-notice" role="status">
+                    @PortraitMessage
+                </p>
+            }
+        </Authorized>
+    </AuthorizeView>
 
     @* ---------- HERO ---------- *@
     <section class="hero" aria-labelledby="hero-title">
@@ -24,8 +36,21 @@
             <a class="fp-btn" href="/opskrifter">Find opskrifter</a>
         </div>
 
-        @* TODO: Replace with a real photo. *@
-        <div class="media" aria-hidden="true"><div class="ph"></div></div>
+        <div class="media">
+            @if (PortraitReader.GetUrl() is { } portraitUrl)
+            {
+                <img src="@portraitUrl"
+                     alt="Emma Lykke, autoriseret klinisk diætist"
+                     width="@OwnerPortraitSpec.Width"
+                     height="@OwnerPortraitSpec.Height"
+                     decoding="async"
+                     fetchpriority="high" />
+            }
+            else
+            {
+                <div class="ph" aria-hidden="true"></div>
+            }
+        </div>
     </section>
 
     @if (home is not null)
@@ -101,6 +126,18 @@
 @code {
     private RecipeHomeResponse? home;
 
+    [SupplyParameterFromQuery(Name = "profilbillede")]
+    public string? PortraitStatus { get; set; }
+
+    private string? PortraitMessage => PortraitStatus switch
+    {
+        "gemt" => "Profilbilledet er opdateret.",
+        "ugyldigt" => "Billedet kunne ikke bruges. Vælg et andet billede.",
+        "afvist" => "Du har ikke adgang til at ændre profilbilledet. Log ind igen.",
+        "fejl" => "Profilbilledet kunne ikke gemmes. Prøv igen om lidt.",
+        _ => null
+    };
+
     protected override async Task OnInitializedAsync()
     {
         // The API being down is expected sometimes: the page then shows a notice instead of recipes.
@@ -124,6 +161,14 @@
 }
 
 <style>
+    .home .portrait-notice {
+        padding: 1rem;
+        margin: 0 0 1.5rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+    }
     .home {
         --ink: #2b2b28;
         --space-section: clamp(3.5rem, 7vw, 6rem);
@@ -336,7 +381,7 @@
         .home { padding-top: 1.5rem; }
 
         .home .hero { grid-template-columns: 1fr; }
-        .home .hero .media { max-width: none; aspect-ratio: 4 / 3; margin-left: 0; }
+        .home .hero .media { max-width: 32rem; aspect-ratio: 4 / 5; margin-inline: auto; }
 
         .home .featured-grid { grid-template-columns: 1fr; }
         .home .feature-lead { grid-row: auto; }

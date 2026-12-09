@@ -20,12 +20,6 @@ public interface IAdminRecipeApiClient
 
     Task<ApiStatus> DeleteRecipeAsync(string accessToken, string slug, CancellationToken ct);
     
-    // The picture is sent as raw bytes. The API checks, re-encodes and stores it.
-    Task<ApiResponse<AdminRecipeImageResponse>> UploadImageAsync(
-        string accessToken, string slug, Stream image, CancellationToken ct);
-
-    Task<ApiStatus> DeleteImageAsync(string accessToken, string slug, CancellationToken ct);
-
     Task<ApiResponse<RecipeGalleryResponse>> AppendImageAsync(
         string accessToken, string slug, string alt,
         string version, Stream image, CancellationToken ct);

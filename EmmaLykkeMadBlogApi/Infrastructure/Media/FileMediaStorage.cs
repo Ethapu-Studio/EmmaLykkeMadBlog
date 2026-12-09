@@ -50,6 +50,36 @@ public class FileMediaStorage : IMediaStorage
         return relative;
     }
 
+    public async Task SaveOwnerPortraitAsync(
+        byte[] image, CancellationToken ct)
+    {
+        var destination = FullPath(
+            OwnerPortraitSpec.RelativePath);
+
+        var directory = Path.GetDirectoryName(destination)!;
+
+        Directory.CreateDirectory(directory);
+
+        // Write the complete new image before replacing
+        // the currently published portrait.
+        var temporary = Path.Combine(
+            directory,
+            Guid.NewGuid().ToString("N") + ".tmp");
+
+        try
+        {
+            await WriteNewAsync(temporary, image, ct);
+
+            ct.ThrowIfCancellationRequested();
+
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            DeleteQuietly(temporary);
+        }
+    }
+
     public void DeleteRecipeImage(string relativePath)
     {
         if (!MainPathShape.IsMatch(relativePath))

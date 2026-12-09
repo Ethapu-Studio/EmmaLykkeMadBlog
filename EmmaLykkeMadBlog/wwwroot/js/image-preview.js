@@ -126,7 +126,7 @@
                 }
 
                 if (!file.size || file.size > maxBytes) {
-                    error.textContent = "Hvert billede må højst fylde 8 MB.";
+                    error.textContent = `Hvert billede må højst fylde ${maxBytes / 1024 / 1024} MB.`;
                     continue;
                 }
 

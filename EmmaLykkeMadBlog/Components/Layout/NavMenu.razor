@@ -1,4 +1,4 @@
-﻿<header class="site-header">
+<header class="site-header">
     <div class="header-top">
         <a class="brand" href="/" aria-label="Emma Lykke – forside">
             <span class="brand-name">Emma Lykke</span>
@@ -39,6 +39,11 @@
                             </li>
                             <AuthorizeView Roles="Admin" Context="admin">
                                 <li><a href="/admin/opskrift/ny">Tilføj opskrift</a></li>
+                                <li>
+                                    <button type="button" data-portrait-open>
+                                        Skift profilbillede
+                                    </button>
+                                </li>
                             </AuthorizeView>
                         </ul>
                     </details>
@@ -50,6 +55,12 @@
         </div>
     </div>
 </header>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <EmmaLykkeMadBlog.Components.Shared.OwnerPortraitDialog />
+    </Authorized>
+</AuthorizeView>
 
 <style>
     .header-top { position: relative; }

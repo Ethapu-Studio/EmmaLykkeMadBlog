@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace EmmaLykkeMadBlog.Controllers;
 
 // Admin only. The policy sits on the whole class (default deny), so no endpoint can be forgotten.
-// Request bodies are capped per action (64 KB of JSON, 8 MB for an image) and requests are rate limited per user.
+// Request bodies are capped per action (64 KB of JSON, 50 MB for an image) and requests are rate limited per user.
 [ApiController]
 [Authorize(Policy = AppPolicies.AdminOnly)]
 [EnableRateLimiting("admin")]

@@ -14,8 +14,8 @@ using Microsoft.AspNetCore.Http.Features;
 var builder = WebApplication.CreateBuilder(args);
 
 
-// Nothing posted to the frontend may be bigger than this: a picture is at most 8 MB, plus the text fields.
-const int MaxRequestBytes = 84 * 1024 * 1024;
+// Allow a complete recipe gallery plus form fields within a bounded request.
+const int MaxRequestBytes = RecipeImageSpec.MaxImages * RecipeImageSpec.MaxUploadBytes + 4 * 1024 * 1024;
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBytes);
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = MaxRequestBytes);
 
@@ -41,6 +41,19 @@ var mediaRoot = builder.Configuration["Media:RootPath"]
     ?? throw new InvalidOperationException("Media:RootPath is not configured.");
 if (!Directory.Exists(mediaRoot))
     throw new InvalidOperationException("The Media:RootPath folder does not exist.");
+
+builder.Services.AddSingleton<OwnerPortraitReader>(_ =>
+    new OwnerPortraitReader(
+        new PhysicalFileProvider(mediaRoot)));
+
+builder.Services.AddHttpClient<IAdminPortraitApiClient, AdminPortraitApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(60);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() =>
+    new SocketsHttpHandler { AllowAutoRedirect = false });
 
 builder.Services.AddHttpClient<IAuthApiClient, AuthApiClient>(client =>
 {
@@ -138,7 +151,13 @@ app.UseStaticFiles(new StaticFileOptions
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [".webp"] = "image/webp" }),
     ServeUnknownFileTypes = false,
     OnPrepareResponse = context =>
-        context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
+        context.Context.Response.Headers.CacheControl =
+            string.Equals(
+                context.Context.Request.Path.Value,
+                MediaUrls.Main(OwnerPortraitSpec.RelativePath),
+                StringComparison.OrdinalIgnoreCase)
+                ? "no-cache, must-revalidate"
+                : "public, max-age=31536000, immutable"
 });
 
 
@@ -160,6 +179,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+app.MapPortraitEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
