@@ -1,7 +1,8 @@
 :root {
     --color-bg: #faf7f2;
     --color-surface: #ffffff;
-    --color-primary: #2f4a3a;
+    --color-primary: #2d170e;
+    --color-primary-hover: #48291c;
     --color-muted: #6b6a63;
     --color-border: #e3ddd1;
     --font-heading: "Playfair Display", Georgia, "Times New Roman", serif;
