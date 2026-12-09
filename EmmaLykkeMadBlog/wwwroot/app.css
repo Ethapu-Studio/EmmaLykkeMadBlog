@@ -1,5 +1,6 @@
 :root {
     --color-bg: #faf7f2;
+    --color-page-bg: #ffffff;
     --color-surface: #ffffff;
     --color-primary: #2d170e;
     --color-primary-hover: #48291c;
@@ -77,7 +78,7 @@ html {
 
 body {
     margin: 0;
-    background: var(--color-bg);
+    background: var(--color-page-bg);
     color: #2b2b28;
     line-height: 1.6;
 }
