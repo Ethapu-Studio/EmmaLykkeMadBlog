@@ -82,8 +82,8 @@
     .recipe-gallery .rg-arrow {
         top: 50%;
         transform: translateY(-50%);
-        width: 2.5rem;
-        height: 2.5rem;
+        width: var(--control-height);
+        height: var(--control-height);
         font-size: 1.9rem;
         line-height: 1;
     }
@@ -93,22 +93,30 @@
 
     .recipe-gallery .rg-dots {
         position: absolute;
-        bottom: .85rem;
+        bottom: var(--space-sm);
         left: 50%;
         transform: translateX(-50%);
         display: flex;
-        gap: .35rem;
-        padding: .35rem .5rem;
-        background: rgba(0,0,0,.25);
-        border-radius: 30px;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0;
+        width: max-content;
+        max-width: calc(
+            100% - 2 * (
+                var(--control-height) + var(--space-md)
+            )
+        );
+        padding: var(--space-xs);
+        background: rgba(0,0,0,.55);
+        border-radius: var(--radius-md);
     }
 
     .recipe-gallery .rg-dots button {
         display: grid;
         place-items: center;
         padding: 0;
-        width: 15px;
-        height: 15px;
+        width: 24px;
+        height: 24px;
         border: 0;
         background: transparent;
         cursor: pointer;
@@ -116,8 +124,8 @@
 
     .recipe-gallery .rg-dots button::after {
         content: "";
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
         background: rgba(255,255,255,.55);
     }
@@ -128,15 +136,38 @@
     }
 
     .recipe-gallery .rg-pause {
-        bottom: .75rem;
-        right: .75rem;
-        width: 1.85rem;
-        height: 1.85rem;
-        font-size: .8rem;
+        bottom: var(--space-sm);
+        right: var(--space-sm);
+        width: var(--control-height);
+        height: var(--control-height);
+        font-size: 1rem;
+    }
+
+    .recipe-gallery .rg-arrow:hover,
+    .recipe-gallery .rg-pause:hover {
+        background: var(--color-surface);
     }
 
     .recipe-gallery button:focus-visible {
         outline: 2px solid var(--color-primary);
-        outline-offset: 3px;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px white;
+    }
+
+    .recipe-gallery .rg-dots button:focus-visible {
+        outline: 2px solid white;
+        outline-offset: -2px;
+        box-shadow: none;
+        border-radius: 50%;
+    }
+
+    @@media (max-width: 560px) {
+        .recipe-gallery .rg-prev {
+            left: var(--space-sm);
+        }
+
+        .recipe-gallery .rg-next {
+            right: var(--space-sm);
+        }
     }
 </style>

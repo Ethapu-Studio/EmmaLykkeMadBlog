@@ -55,8 +55,8 @@
             <p class="ar-summary" role="alert">@notice</p>
         }
 
-        @* A separate form, far from the save button. There is no confirmation step yet. *@
-        <form method="post" @onsubmit="DeleteRecipe" @formname="delete-recipe" class="ar-delete">
+        @* A separate form, far from the save button, with a browser confirmation. *@
+        <form method="post" @onsubmit="DeleteRecipe" @formname="delete-recipe" class="ar-delete" data-confirm-delete>
             <AntiforgeryToken />
             <p>Sletter opskriften for altid. Det kan ikke fortrydes.</p>
             <button type="submit">Slet opskrift</button>

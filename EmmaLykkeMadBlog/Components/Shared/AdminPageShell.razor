@@ -1,4 +1,4 @@
-<div class="admin-recipe">
+<div class="admin-recipe page-shell">
     <h1>@Title</h1>
     @ChildContent
 </div>
@@ -10,9 +10,7 @@
 
 <style>
     .admin-recipe {
-        max-width: 58rem;
-        margin-inline: auto;
-        padding: 2.5rem var(--gutter) 5rem;
+        max-width: var(--admin-max-width);
     }
 
     .admin-recipe h1 {
@@ -33,7 +31,7 @@
         color: var(--color-primary);
     }
 
-    .admin-recipe .ar-summary { color: #9b2c2c; }
+    .admin-recipe .ar-summary { color: var(--color-danger); }
 
     .admin-recipe .ar-link { margin: -1rem 0 2rem; }
 
@@ -55,16 +53,16 @@
     .admin-recipe .ar-notice p { margin: 0; color: var(--color-muted); }
 
     .admin-recipe .ar-actions {
-        margin-top: 3rem;
+        margin-top: var(--section-gap);
         padding-top: 1.5rem;
         border-top: 1px solid var(--color-border);
     }
 
     .admin-recipe button[type="submit"] {
-        min-height: 2.9rem;
+        min-height: var(--control-height);
         padding: .6rem 1.8rem;
         border: 0;
-        border-radius: 4px;
+        border-radius: var(--radius-control);
         background: var(--color-primary);
         color: #fff;
         font: inherit;
@@ -80,7 +78,7 @@
 
     /* Deleting sits far from saving and looks different. */
     .admin-recipe .ar-delete {
-        margin-top: 5rem;
+        margin-top: var(--section-gap);
         padding-top: 1.5rem;
         border-top: 1px solid var(--color-border);
     }
@@ -89,9 +87,9 @@
 
     .admin-recipe .ar-delete button[type="submit"] {
         background: none;
-        border: 1px solid #9b2c2c;
-        color: #9b2c2c;
+        border: 1px solid var(--color-danger);
+        color: var(--color-danger);
     }
 
-    .admin-recipe .ar-delete button[type="submit"]:hover { background: #9b2c2c; color: #fff; }
+    .admin-recipe .ar-delete button[type="submit"]:hover { background: var(--color-danger); color: #fff; }
 </style>

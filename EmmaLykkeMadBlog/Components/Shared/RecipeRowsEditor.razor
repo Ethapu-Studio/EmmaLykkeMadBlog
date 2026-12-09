@@ -198,12 +198,17 @@
 }
 
 <style>
-    .re-block { margin-top: 2.5rem; }
+    .re-block { margin-top: var(--form-section-gap); }
 
     .re-head,
     .re-row {
         display: grid;
-        grid-template-columns: 6rem 8rem 1fr 12rem 4.5rem;
+        grid-template-columns:
+            minmax(3.5rem, .65fr)
+            minmax(5rem, .85fr)
+            minmax(0, 2fr)
+            minmax(0, 1.5fr)
+            4.5rem;
         gap: .75rem;
     }
 
@@ -222,7 +227,7 @@
     }
 
     .re-remove {
-        min-height: 2.75rem;
+        min-height: var(--control-height);
         padding: 0 .25rem;
         border: 0;
         background: none;
@@ -244,7 +249,7 @@
         grid-column: 1 / -1;
         margin: 0 0 .5rem;
         font-size: .85rem;
-        color: #9b2c2c;
+        color: var(--color-danger);
     }
 
     /* ---------- Steps ---------- */
@@ -257,7 +262,7 @@
 
     .re-step {
         display: grid;
-        grid-template-columns: 2.25rem 1fr 4.5rem;
+        grid-template-columns: 2.25rem minmax(0, 1fr) 4.5rem;
         gap: .75rem;
         align-items: start;
         margin-bottom: .6rem;
@@ -274,15 +279,5 @@
 
     .re-step .re-error { grid-column: 2 / -1; }
 
-    @@media (max-width: 700px) {
-        .re-head { display: none; }
 
-        .re-row { grid-template-columns: 1fr 1fr; }
-        .re-name,
-        .re-note { grid-column: 1 / -1; }
-        .re-remove { grid-column: 1 / -1; justify-self: end; min-height: 2.25rem; }
-
-        .re-step { grid-template-columns: 1.75rem 1fr; }
-        .re-step .re-remove { grid-column: 2; }
-    }
 </style>

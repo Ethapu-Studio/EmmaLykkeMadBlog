@@ -14,7 +14,7 @@
     }
 </HeadContent>
 
-<div class="opskrifter">
+<div class="opskrifter page-shell">
 
     <header class="op-head">
         <h1>Opskrifter</h1>
@@ -192,9 +192,7 @@
     .opskrifter {
         --ink: #2b2b28;
 
-        max-width: var(--shell-max);
-        margin-inline: auto;
-        padding: 2.5rem var(--gutter) 5rem;
+
         color: var(--ink);
     }
 
@@ -227,7 +225,12 @@
         margin: 2rem 0 1.5rem;
     }
 
-    .opskrifter .op-field { display: flex; flex-direction: column; gap: .35rem; }
+    .opskrifter .op-field {
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        min-width: 0;
+    }
     .opskrifter .op-search { flex: 1 1 18rem; }
 
     .opskrifter .op-label {
@@ -294,11 +297,7 @@
     }
 
     /* ---------- List ---------- */
-    .opskrifter .recipe-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 2.5rem 1.75rem;
-    }
+
 
     .opskrifter .op-empty,
     .opskrifter .op-notice p {
@@ -338,14 +337,54 @@
     .opskrifter .op-paging a[rel="next"] { justify-self: end; }
     .opskrifter .op-page { color: var(--color-muted); font-size: .9rem; }
 
-    /* ---------- Responsive ---------- */
-    @@media (max-width: 900px) {
-        .opskrifter { padding-top: 1.5rem; }
-        .opskrifter .recipe-grid { grid-template-columns: repeat(2, 1fr); }
+    .opskrifter .op-summary {
+        overflow-wrap: anywhere;
+    }
+
+    .opskrifter input[type="search"],
+    .opskrifter select {
+        width: 100%;
+        min-width: 0;
+        min-height: var(--control-height);
+        box-sizing: border-box;
+        font-size: 1rem;
+    }
+
+    .opskrifter .op-categories a,
+    .opskrifter .op-paging a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--control-height);
+    }
+
+    .opskrifter .op-paging {
+        gap: var(--space-sm);
+    }
+
+    .opskrifter .op-page {
+        text-align: center;
     }
 
     @@media (max-width: 560px) {
-        .opskrifter .recipe-grid { grid-template-columns: 1fr; }
-        .opskrifter .op-search { flex-basis: 100%; }
+        .opskrifter .op-form {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: .75rem;
+            margin-top: var(--space-lg);
+        }
+
+        .opskrifter .op-search {
+            grid-column: 1 / -1;
+        }
+
+        .opskrifter .op-categories ul {
+            gap: .25rem 1rem;
+            margin-bottom: 1.75rem;
+            padding-block: var(--space-sm);
+        }
+
+        .opskrifter .op-categories a {
+            font-size: 1rem;
+        }
     }
 </style>

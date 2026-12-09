@@ -98,14 +98,14 @@
 
     // Close the account menu on an outside click or Esc.
     document.addEventListener('click', event => {
-        document.querySelectorAll('details.account[open]').forEach(menu => {
+        document.querySelectorAll('details.account[open], details.category-menu[open]').forEach(menu => {
             if (!menu.contains(event.target)) menu.open = false;
         });
     });
 
     document.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
-        document.querySelectorAll('details.account[open]').forEach(menu => {
+        document.querySelectorAll('details.account[open], details.category-menu[open]').forEach(menu => {
             menu.open = false;
             menu.querySelector('summary')?.focus();
         });
@@ -117,3 +117,20 @@
         openFromAddress();
     }
 })();
+
+// Confirm destructive recipe submissions before Blazor handles them.
+document.addEventListener('submit', event => {
+    const form = event.target;
+
+    if (!(form instanceof HTMLFormElement)) return;
+    if (!form.matches('[data-confirm-delete]')) return;
+
+    const confirmed = window.confirm(
+        'Vil du slette opskriften permanent? Dette kan ikke fortrydes.'
+    );
+
+    if (!confirmed) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+}, true);

@@ -107,18 +107,18 @@
 </dialog>
 
 <style>
-    .portrait-dialog {
-        width: min(30rem, calc(100vw - 1.5rem));
+    .auth-dialog.portrait-dialog {
+        width: min(var(--dialog-wide-width), calc(100% - 2 * var(--dialog-gutter)));
     }
 
     .portrait-frame {
         position: relative;
-        width: min(100%, 17rem);
-        aspect-ratio: 4 / 5;
+        width: min(100%, 17rem, 40vh);
+        aspect-ratio: var(--portrait-image-ratio);
         margin-inline: auto;
         overflow: hidden;
         border: 1px solid var(--color-border);
-        border-radius: 4px;
+        border-radius: var(--radius-control);
         background: var(--color-border);
     }
 
@@ -176,12 +176,12 @@
     .portrait-reset {
         display: block;
         margin: 0 auto 1.25rem;
-        min-height: 44px;
+        min-height: var(--control-height);
     }
 
     .portrait-actions {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: .75rem;
         margin-top: 1.5rem;
     }
@@ -189,7 +189,7 @@
     .portrait-cancel {
         padding: .8rem;
         border: 1px solid var(--color-border);
-        border-radius: 4px;
+        border-radius: var(--radius-control);
         background: transparent;
         color: var(--color-primary);
         font: inherit;
@@ -197,7 +197,21 @@
     }
 
     .portrait-actions .auth-btn {
-        padding-inline: .5rem;
+        padding-inline: var(--space-sm);
+    }
+
+    .portrait-actions button {
+        min-width: 0;
+        min-height: var(--control-height);
+        overflow-wrap: anywhere;
+    }
+
+    .portrait-dialog .portrait-cancel:hover {
+        background: var(--color-bg);
+    }
+
+    .portrait-dialog .portrait-zoom input {
+        min-height: var(--control-height);
     }
 
     .portrait-dialog button:disabled {
@@ -207,7 +221,7 @@
 
     @@media (max-width: 560px) {
         .portrait-frame {
-            width: min(100%, 15rem);
+            width: min(100%, 15rem, 40vh);
         }
 
         .portrait-actions {

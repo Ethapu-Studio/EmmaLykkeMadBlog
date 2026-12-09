@@ -1,16 +1,16 @@
-﻿@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.Components.Shared
 
 @inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="site-page">
+    <a class="skip-link" href="#main-content">
+        Gå til indhold
+    </a>
 
-    <main>
-        <article class="content px-4">
-            @Body
-        </article>
+    <NavMenu />
+
+    <main id="main-content" class="site-content" tabindex="-1">
+        @Body
     </main>
 </div>
 

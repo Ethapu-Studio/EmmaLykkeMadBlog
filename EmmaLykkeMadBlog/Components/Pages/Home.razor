@@ -11,7 +11,7 @@
     <meta name="description" content="Enkle og nærende opskrifter til hverdagen, skrevet af Emma Lykke, autoriseret klinisk diætist." />
 </HeadContent>
 
-<div class="home">
+<div class="home page-shell">
 
     <AuthorizeView Roles="Admin">
         <Authorized>
@@ -62,7 +62,7 @@
             <h2 id="featured-title">Populære opskrifter</h2>
         </div>
 
-        <div class="featured-grid">
+        <div class="featured-grid featured-count-@(home.Popular.Count())">
             @foreach (var (recipe, index) in home.Popular.Select((r, i) => (r, i)))
             {
                 <article class="feature @(index == 0 ? "feature-lead" : "")">
@@ -171,11 +171,9 @@
     }
     .home {
         --ink: #2b2b28;
-        --space-section: clamp(3.5rem, 7vw, 6rem);
+        --space-section: var(--section-gap);
 
-        max-width: var(--shell-max);
-        margin-inline: auto;
-        padding: 2.5rem var(--gutter) 5rem;
+
         color: var(--ink);
     }
 
@@ -222,13 +220,13 @@
     /* ---------- Hero ---------- */
     .home .hero {
         display: grid;
-        grid-template-columns: 1.1fr .9fr;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
         gap: clamp(2rem, 5vw, 5rem);
         align-items: center;
     }
 
     .home .hero h1 {
-        font-size: clamp(2.5rem, 5vw, 4.25rem);
+        font-size: clamp(2.1rem, 4.8vw, 4.25rem);
         line-height: 1.06;
         letter-spacing: -.01em;
         margin: 1rem 0 1.25rem;
@@ -261,7 +259,7 @@
         width: 100%;
         max-width: 32rem;
         margin-left: auto;
-        aspect-ratio: 4 / 5;
+        aspect-ratio: var(--portrait-image-ratio);
     }
 
     /* ---------- Section heads ---------- */
@@ -292,13 +290,13 @@
     /* ---------- Featured ---------- */
     .home .featured-grid {
         display: grid;
-        grid-template-columns: 1.8fr 1fr;
+        grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
         gap: 3rem 2.5rem;
     }
 
     .home .feature-lead { grid-row: 1 / span 2; }
     .home .feature .media { aspect-ratio: 3 / 2; }
-    .home .feature-lead .media { aspect-ratio: 4 / 3; }
+    .home .feature-lead .media { aspect-ratio: var(--recipe-image-ratio); }
 
     .home .feature .meta { display: block; margin-top: 1rem; }
 
@@ -320,7 +318,7 @@
     /* ---------- Categories ---------- */
     .home .category-list {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         margin: 0;
         padding: 0;
         list-style: none;
@@ -334,12 +332,16 @@
         align-items: baseline;
         justify-content: space-between;
         gap: 1rem;
-        padding: 1.75rem 1.5rem 1.75rem 0;
+        padding: 1.25rem 1rem 1.25rem 0;
+        min-height: 76px;
+        flex-wrap: wrap;
+        align-content: center;
+        row-gap: .25rem;
     }
 
     .home .cat-name {
         font-family: var(--font-heading);
-        font-size: clamp(1.4rem, 2.4vw, 2rem);
+        font-size: clamp(1.25rem, 2vw, 1.8rem);
         color: var(--color-primary);
     }
 
@@ -352,11 +354,7 @@
     }
 
     /* ---------- Latest ---------- */
-    .home .recipe-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 2.5rem 1.75rem;
-    }
+
 
     .home .feature a:hover h3 {
         text-decoration: underline;
@@ -377,22 +375,103 @@
         color: var(--color-muted);
 
     /* ---------- Responsive ---------- */
+    .home .hero-copy,
+    .home .feature,
+    .home .category-list li {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .home .fp-btn {
+        min-height: var(--control-height);
+        text-align: center;
+    }
+
+    .home .featured-count-1 {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 52rem;
+    }
+
+    .home .featured-count-1 .feature-lead,
+    .home .featured-count-2 .feature-lead {
+        grid-row: auto;
+    }
+
+    .home .featured-count-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home .featured-count-2 .feature .media {
+        aspect-ratio: var(--recipe-image-ratio);
+    }
+
+    @@media (max-width: 1200px) {
+        .home .category-list a {
+            flex-direction: column;
+        }
+    }
+
     @@media (max-width: 900px) {
-        .home { padding-top: 1.5rem; }
+        .home .hero {
+            gap: 1.75rem;
+        }
 
-        .home .hero { grid-template-columns: 1fr; }
-        .home .hero .media { max-width: 32rem; aspect-ratio: 4 / 5; margin-inline: auto; }
+        .home .featured-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 2rem 1.5rem;
+        }
 
-        .home .featured-grid { grid-template-columns: 1fr; }
-        .home .feature-lead { grid-row: auto; }
+        .home .feature-lead {
+            grid-column: 1 / -1;
+            grid-row: auto;
+        }
 
-        .home .category-list { grid-template-columns: repeat(2, 1fr); }
-        .home .recipe-grid { grid-template-columns: repeat(2, 1fr); }
+        .home .featured-count-2 .feature-lead {
+            grid-column: auto;
+        }
+
+        .home .category-list {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 700px) {
+        .home .hero {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .home .hero .media {
+            max-width: 28rem;
+            margin-inline: auto;
+        }
     }
 
     @@media (max-width: 560px) {
-        .home .recipe-grid { grid-template-columns: 1fr; }
-        .home .category-list a { padding-block: 1.25rem; }
+        .home .hero h1 {
+            line-height: 1.12;
+        }
+
+        .home .hero-intro {
+            font-size: 1rem;
+            margin-bottom: var(--space-lg);
+        }
+
+        .home .featured-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1.75rem;
+        }
+
+        .home .feature .media {
+            aspect-ratio: var(--recipe-image-ratio);
+        }
+
+        .home .section-head {
+            margin-bottom: 1.25rem;
+        }
+
+        .home .category-list a {
+            padding: 1rem .75rem 1rem 0;
+        }
     }
 
     @@media (prefers-reduced-motion: reduce) {
