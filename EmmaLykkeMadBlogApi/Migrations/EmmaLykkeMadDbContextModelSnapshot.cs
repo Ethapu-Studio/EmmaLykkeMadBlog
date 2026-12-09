@@ -289,6 +289,7 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         .HasColumnName("title");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
@@ -302,6 +303,45 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.HasIndex("IsPublished", "PublishedAt");
 
                     b.ToTable("recipe");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ImageAlt")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("image_alt");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("image_path");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId", "SortOrder");
+
+                    b.ToTable("recipe_image", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recipe_image_sort_order", "sort_order >= 0 AND sort_order < 10");
+                        });
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeIngredient", b =>
@@ -630,6 +670,17 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany("Images")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeIngredient", b =>
                 {
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
@@ -740,6 +791,8 @@ namespace EmmaLykkeMadBlogApi.Migrations
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("Ingredients");
 
                     b.Navigation("RecipeTags");

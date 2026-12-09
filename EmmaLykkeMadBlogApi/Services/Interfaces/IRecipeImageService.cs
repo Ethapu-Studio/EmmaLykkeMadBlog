@@ -1,12 +1,15 @@
 using EmmaLykkeMadBlog.DTOs;
+using EmmaLykkeMadBlog.Utility.Models;
 
 namespace EmmaLykkeMadBlog.Services.Interfaces;
 
 public interface IRecipeImageService
 {
-    // Replaces the recipe's image with the uploaded one. An error code comes back instead if anything is wrong.
-    Task<RecipeImageResult> SetAsync(Guid adminId, string slug, Stream body, CancellationToken ct);
+    Task<RecipeGalleryResult> AppendAsync(
+        Guid adminId, string slug, string? alt, string? version,
+        Stream body, CancellationToken ct);
 
-    // False means the recipe does not exist. A recipe without an image is simply left as it is.
-    Task<bool> RemoveAsync(Guid adminId, string slug, CancellationToken ct);
+    Task<RecipeGalleryResult> UpdateAsync(
+        Guid adminId, string slug,
+        RecipeGalleryUpdateRequest request, CancellationToken ct);
 }

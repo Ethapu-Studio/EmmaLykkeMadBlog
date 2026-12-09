@@ -56,10 +56,20 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
     public async Task<Recipe?> GetBySlugForUpdateAsync(string slug, CancellationToken ct) =>
         await db.Recipe
             .AsSplitQuery()
+            .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
-    public async Task<int> DeleteBySlugAsync(string slug, CancellationToken ct) =>
-        await db.Recipe.Where(r => r.Slug == slug).ExecuteDeleteAsync(ct);
+    public async Task<int> DeleteBySlugAsync(string slug, CancellationToken ct)
+    {
+        var recipe = db.Recipe.Local.FirstOrDefault(r => r.Slug == slug)
+            ?? await db.Recipe.FirstOrDefaultAsync(r => r.Slug == slug, ct);
+
+        if (recipe is null) return 0;
+
+        db.Recipe.Remove(recipe);
+        await db.SaveChangesAsync(ct);
+        return 1;
+    }
 }

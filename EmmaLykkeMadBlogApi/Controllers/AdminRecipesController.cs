@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Infrastructure;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
@@ -76,29 +77,37 @@ public class AdminRecipesController(IAdminRecipeService recipes, IRecipeImageSer
     }
 
     
-    // The body is the raw image file. What it really is gets decided from its bytes, never from its headers or name.
-    [HttpPut("{slug}/image")]
+    [HttpPost("{slug}/images")]
     [RequestSizeLimit(RecipeImageSpec.MaxUploadBytes)]
-    public async Task<ActionResult<AdminRecipeImageResponse>> SetImage(string slug, CancellationToken ct)
+    public async Task<ActionResult<RecipeGalleryResponse>> AppendImage(
+        string slug, [FromQuery] string? alt,
+        [FromQuery] string? version, CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
             return Unauthorized();
 
-        var result = await images.SetAsync(adminId, slug, Request.Body, ct);
+        return GalleryResult(await images.AppendAsync(
+            adminId, slug, alt, version, Request.Body, ct));
+    }
 
-        if (result.ImagePath is not null) return Ok(new AdminRecipeImageResponse(result.ImagePath));
+    [HttpPut("{slug}/images")]
+    [RequestSizeLimit(JsonBodyLimit)]
+    public async Task<ActionResult<RecipeGalleryResponse>> UpdateGallery(
+        string slug, RecipeGalleryUpdateRequest request, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
+            return Unauthorized();
+
+        return GalleryResult(await images.UpdateAsync(adminId, slug, request, ct));
+    }
+
+    private ActionResult<RecipeGalleryResponse> GalleryResult(RecipeGalleryResult result)
+    {
+        if (result.Gallery is not null) return Ok(result.Gallery);
         if (result.ErrorCode == "not_found") return NotFound();
+        if (result.ErrorCode == "gallery_changed") return Conflict();
 
         return ValidationProblem(new ValidationProblemDetails(
             new Dictionary<string, string[]> { ["Image"] = [result.ErrorCode!] }));
-    }
-
-    [HttpDelete("{slug}/image")]
-    public async Task<IActionResult> RemoveImage(string slug, CancellationToken ct)
-    {
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
-            return Unauthorized();
-
-        return await images.RemoveAsync(adminId, slug, ct) ? NoContent() : NotFound();
     }
 }

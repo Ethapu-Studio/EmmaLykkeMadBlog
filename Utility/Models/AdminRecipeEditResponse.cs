@@ -7,4 +7,5 @@ public record AdminRecipeEditResponse(
     AdminRecipeSaveRequest Recipe)
 {
     public IReadOnlyList<RecipeImageResponse> Images { get; init; } = [];
+    public string GalleryVersion { get; init; } = "";
 }

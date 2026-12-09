@@ -52,7 +52,7 @@ public class AdminRecipeService(
         CheckText(errors, "Title", r.Title, 200, required: true);
         CheckText(errors, "ShortDescription", r.ShortDescription, 500, required: true);
         CheckText(errors, "Introduction", r.Introduction, 5000, required: false, multiline: true);
-        CheckText(errors, "ImageAlt", r.ImageAlt, 200, required: false);
+
 
         CheckRange(errors, "PrepMinutes", r.PrepMinutes, 0, 1440);
         CheckRange(errors, "CookMinutes", r.CookMinutes, 0, 1440);
@@ -188,8 +188,8 @@ public class AdminRecipeService(
         recipe.SaturatedFatG = r.SaturatedFatG;
         recipe.IsPublished = r.IsPublished;
         recipe.IsFavorite = r.IsFavorite;
-        recipe.ImageAlt = string.IsNullOrWhiteSpace(r.ImageAlt) ? null : r.ImageAlt.Trim();
-        recipe.UpdatedAt = now;
+
+        recipe.UpdatedAt = now > recipe.UpdatedAt.AddTicks(10) ? now : recipe.UpdatedAt.AddTicks(10);
 
         // The published date is set the first time the recipe goes live and kept after that.
         if (r.IsPublished && recipe.PublishedAt is null) recipe.PublishedAt = now;
@@ -247,6 +247,7 @@ public class AdminRecipeService(
         Steps = r.Steps.OrderBy(s => s.StepNumber).Select(s => s.Instruction).ToList()
     })
     {
+        GalleryVersion = RecipeGalleryResult.Snapshot(r).Version,
         Images = r.Images
             .OrderBy(i => i.SortOrder)
             .ThenBy(i => i.Id)
@@ -311,9 +312,7 @@ public class AdminRecipeService(
 
         var errors = Validate(request);
 
-        // A recipe that has an image must keep a description of it.
-        if (recipe.ImagePath is not null && string.IsNullOrWhiteSpace(request.ImageAlt))
-            AddError(errors, "ImageAlt", "required");
+
 
         var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
         if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
@@ -332,12 +331,16 @@ public class AdminRecipeService(
 
     public async Task<bool> DeleteAsync(Guid adminId, string slug, CancellationToken ct)
     {
-        var imagePath = await recipes.GetImagePathAsync(slug, ct);
+        var recipe = await recipes.GetBySlugForUpdateAsync(slug, ct);
+        if (recipe is null) return false;
+
+        var paths = recipe.Images.Select(i => i.ImagePath).ToHashSet();
+        if (recipe.ImagePath is not null) paths.Add(recipe.ImagePath);
 
         var deleted = await recipes.DeleteBySlugAsync(slug, ct) > 0;
         if (deleted)
         {
-            if (imagePath is not null) media.DeleteRecipeImage(imagePath);
+            foreach (var path in paths) media.DeleteRecipeImage(path);
             Forget(slug);
             logger.LogInformation("Admin {UserId} deleted recipe {Slug}", adminId, slug);
         }

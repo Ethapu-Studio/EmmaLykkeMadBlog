@@ -27,6 +27,16 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<RecipeImage>()
+            .ToTable("recipe_image", table =>
+                table.HasCheckConstraint(
+                    "CK_recipe_image_sort_order",
+                    "sort_order >= 0 AND sort_order < 10"));
+
+        modelBuilder.Entity<Recipe>()
+            .Property(r => r.UpdatedAt)
+            .IsConcurrencyToken();
+
         // Identity tables get snake_case names. Only these entities are touched,
         // so the existing recipe tables are not affected.
         modelBuilder.Entity<AppUser>().ToTable("app_user");
