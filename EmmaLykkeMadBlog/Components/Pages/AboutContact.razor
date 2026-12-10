@@ -1,0 +1,567 @@
+@page "/om-kontakt"
+@using EmmaLykkeMadBlog.Utility.Models
+@inject EmmaLykkeMadBlog.Services.OwnerPortraitReader PortraitReader
+
+<PageTitle>Om &amp; Kontakt – Emma Lykke</PageTitle>
+
+<HeadContent>
+    <meta name="description"
+          content="Lær Emma Lykke Skov at kende. Autoriseret klinisk diætist med passion for madlavning, madglæde, ernæring og en varieret kost." />
+</HeadContent>
+
+<div class="about-contact page-shell">
+
+    <header class="about-heading">
+        <p class="about-kicker">Lær mig at kende</p>
+        <h1>Om &amp; Kontakt</h1>
+        <span class="about-heading-line"
+              aria-hidden="true"></span>
+    </header>
+
+    <section class="about-introduction"
+             aria-labelledby="about-intro-title">
+
+        <figure class="about-portrait">
+
+            <div class="about-portrait-media">
+                @if (PortraitReader.GetUrl() is { } portraitUrl)
+                {
+                    <img src="@portraitUrl"
+                         alt="Emma Lykke, autoriseret klinisk diætist"
+                         width="@OwnerPortraitSpec.Width"
+                         height="@OwnerPortraitSpec.Height"
+                         decoding="async"
+                         fetchpriority="high" />
+                }
+                else
+                {
+                    <div class="ph" aria-hidden="true"></div>
+                }
+            </div>
+
+            <figcaption>
+                <span class="about-name">
+                    Emma Lykke Skov
+                </span>
+                <span class="about-qualification">
+                    Autoriseret klinisk diætist
+                </span>
+            </figcaption>
+
+        </figure>
+
+        <div class="about-copy">
+
+            <h2 id="about-intro-title">
+                Velkommen til mit lille madunivers
+            </h2>
+
+            <p class="about-lead">
+                Hvor er jeg glad for, at du har fundet vej hertil!
+            </p>
+
+            <p>
+                Jeg hedder Emma, og jeg står bag dette lille
+                madunivers, hvor jeg deler min glæde ved
+                madlavning, opskrifter og inspiration til
+                hverdagen.
+            </p>
+
+            <p>
+                Jeg er autoriseret klinisk diætist med en
+                professionsbachelor i Ernæring og Sundhed.
+                Min interesse for mad, ernæring og sundhed
+                fylder derfor også en stor del af min hverdag.
+            </p>
+
+            <p>
+                Her finder du opskrifter, som jeg selv holder
+                af, og som jeg håber kan inspirere dig i dit
+                eget køkken.
+            </p>
+
+        </div>
+
+    </section>
+
+    <section class="about-philosophy"
+             aria-labelledby="about-philosophy-title">
+
+        <h2 id="about-philosophy-title">
+            Mit syn på mad og sundhed
+        </h2>
+
+        <div class="about-reading-width">
+
+            <p>
+                Mine opskrifter handler ikke nødvendigvis om
+                at bruge mindst muligt sukker eller færrest
+                mulige kalorier. Det er opskrifter, som jeg
+                selv er glad for, og som fungerer godt i en
+                hverdag med en balanceret og varieret kost.
+            </p>
+
+            <p>
+                For mig handler mad om meget mere end tal
+                og næringsindhold. Det handler om smag,
+                madglæde og nydelse – og om at finde en god
+                balance, hvor der er plads til det hele.
+            </p>
+
+            <p class="about-quote">
+                Mad handler om smag, madglæde,
+                nydelse og balance.
+            </p>
+
+            <p>
+                Jeg håber, du finder inspiration, får lyst
+                til at prøve noget nyt og måske finder din
+                næste yndlingsopskrift herinde.
+            </p>
+
+            <p class="about-signoff">
+                Rigtig god fornøjelse!
+                <span>Emma</span>
+            </p>
+
+        </div>
+
+    </section>
+
+    <section class="about-social"
+             aria-labelledby="about-social-title about-contact-title">
+
+        <div class="about-email-contact">
+
+            <h2 id="about-contact-title">Kontakt mig</h2>
+
+            <p class="about-social-intro">
+                Har du spørgsmål om kost og ernæring eller
+                til en af mine opskrifter? Så er du meget
+                velkommen til at sende mig en mail.
+            </p>
+
+            <a class="about-email-button"
+               href="@("mailto:Emsskov@gmail.com")">
+
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     aria-hidden="true"
+                     focusable="false">
+
+                    <rect x="3" y="5"
+                          width="18" height="14" rx="2" />
+
+                    <path d="m3 7 9 6 9-6" />
+
+                </svg>
+
+                Send mig en mail
+
+            </a>
+
+            <p class="about-email-address">
+                Emsskov@@gmail.com
+            </p>
+
+        </div>
+
+        <h2 id="about-social-title">
+            Følg mit madunivers
+        </h2>
+
+        <p class="about-social-intro">
+            Find mere inspiration, opskrifter og små glimt
+            fra mit køkken på sociale medier.
+        </p>
+
+        <div class="about-social-links">
+
+            <a class="about-social-link"
+               href="https://www.instagram.com/emmalykke.s/"
+               target="_blank"
+               rel="noopener noreferrer"
+               aria-label="Følg Emma på Instagram (åbner i en ny fane)">
+
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     aria-hidden="true"
+                     focusable="false">
+
+                    <rect x="3" y="3"
+                          width="18" height="18" rx="5" />
+
+                    <circle cx="12" cy="12" r="4" />
+
+                    <circle cx="17.5" cy="6.5" r="1"
+                            fill="currentColor"
+                            stroke="none" />
+
+                </svg>
+
+                <span class="about-social-name">
+                    Instagram
+                </span>
+
+                <span class="about-social-handle">
+                    @@emmalykke.s
+                </span>
+
+            </a>
+
+            <a class="about-social-link"
+               href="https://www.tiktok.com/@@e_lykke"
+               target="_blank"
+               rel="noopener noreferrer"
+               aria-label="Følg Emma på TikTok (åbner i en ny fane)">
+
+                <svg xmlns="http://www.w3.org/2000/svg"
+                     viewBox="0 0 24 24"
+                     fill="currentColor"
+                     aria-hidden="true"
+                     focusable="false">
+
+                    <path d="M14 2h3c.4 3 2 4.7 5 5v3.2c-2 0-3.7-.7-5-1.8v8.1a6 6 0 1 1-6-6v3.3a2.8 2.8 0 1 0 3 2.8z" />
+
+                </svg>
+
+                <span class="about-social-name">
+                    TikTok
+                </span>
+
+                <span class="about-social-handle">
+                    @@e_lykke
+                </span>
+
+            </a>
+
+        </div>
+
+
+    </section>
+
+</div>
+
+<style>
+    .about-contact {
+        color: #2b2b28;
+        max-width: min(var(--shell-max), 1100px);
+        margin-inline: auto;
+    }
+
+    .about-contact h1,
+    .about-contact h2 {
+        font-family: var(--font-heading);
+        font-weight: 500;
+        color: var(--color-primary);
+    }
+
+    .about-contact p {
+        font-size: 1.05rem;
+        line-height: 1.8;
+        margin: 0 0 1.15rem;
+    }
+
+    .about-contact .about-heading {
+        text-align: center;
+        margin-bottom: clamp(2rem, 5vw, 4rem);
+    }
+
+    .about-contact .about-kicker {
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .18em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+        margin-bottom: .75rem;
+    }
+
+    .about-contact h1 {
+        font-size: clamp(2.2rem, 4.8vw, 3.75rem);
+        line-height: 1.12;
+        margin: 0;
+    }
+
+    .about-contact .about-heading-line {
+        display: block;
+        width: 3rem;
+        height: 1px;
+        margin: 1.5rem auto 0;
+        background: var(--color-muted);
+    }
+
+    .about-contact .about-introduction {
+        display: grid;
+        grid-template-columns:
+            minmax(0, .85fr) minmax(0, 1.15fr);
+        gap: clamp(2rem, 5vw, 4rem);
+        align-items: start;
+    }
+
+    .about-contact .about-portrait {
+        width: 100%;
+        max-width: 26rem;
+        margin: 0 auto;
+    }
+
+    .about-contact .about-portrait-media {
+        width: 100%;
+        aspect-ratio: var(--portrait-image-ratio);
+        overflow: hidden;
+        background: var(--color-border);
+        border-radius: 4px;
+    }
+
+    .about-contact .about-portrait-media img,
+    .about-contact .about-portrait-media .ph {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .about-contact figcaption {
+        display: flex;
+        flex-direction: column;
+        gap: .3rem;
+        text-align: center;
+        margin-top: 1rem;
+    }
+
+    .about-contact .about-name {
+        font-family: var(--font-heading);
+        color: var(--color-primary);
+        font-size: 1.35rem;
+    }
+
+    .about-contact .about-qualification {
+        color: var(--color-muted);
+        font-size: .9rem;
+    }
+
+    .about-contact .about-copy {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .about-contact h2 {
+        font-size: clamp(1.7rem, 3vw, 2.5rem);
+        line-height: 1.2;
+        margin: 0 0 1.5rem;
+    }
+
+    .about-contact .about-lead {
+        font-size: 1.15rem;
+        color: var(--color-primary);
+    }
+
+    .about-contact .about-philosophy {
+        border-top: 1px solid var(--color-border);
+        margin-top: clamp(2.5rem, 6vw, 5rem);
+        padding-top: clamp(2rem, 5vw, 4rem);
+    }
+
+    .about-contact .about-philosophy h2 {
+        text-align: center;
+    }
+
+    .about-contact .about-reading-width {
+        max-width: 45rem;
+        margin-inline: auto;
+    }
+
+    .about-contact .about-quote {
+        padding: clamp(1.5rem, 4vw, 2.5rem);
+        margin: 2rem 0;
+        background: var(--color-bg);
+        border-radius: 4px;
+        font-family: var(--font-heading);
+        font-size: clamp(1.3rem, 2.5vw, 1.7rem);
+        font-style: italic;
+        color: var(--color-primary);
+        text-align: center;
+        line-height: 1.5;
+    }
+
+    .about-contact .about-signoff {
+        color: var(--color-primary);
+        margin-top: 1.75rem;
+    }
+
+    .about-contact .about-signoff span {
+        display: block;
+        margin-top: .5rem;
+        font-family: var(--font-heading);
+        font-size: 1.5rem;
+        font-style: italic;
+    }
+
+    @@media (max-width: 700px) {
+        .about-contact .about-introduction {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .about-contact .about-portrait {
+            max-width: 22rem;
+        }
+
+        .about-contact .about-copy h2 {
+            text-align: center;
+        }
+
+        .about-contact p {
+            font-size: 1rem;
+            line-height: 1.75;
+        }
+
+        .about-contact .about-quote {
+            font-size: 1.3rem;
+            line-height: 1.5;
+        }
+    }
+
+    /* ---------- Social media ---------- */
+
+    .about-contact .about-social {
+        margin-top: clamp(2.5rem, 6vw, 5rem);
+        padding: clamp(1.75rem, 5vw, 3.5rem);
+        background: var(--color-bg);
+        border-radius: 4px;
+        text-align: center;
+    }
+
+    .about-contact .about-social h2 {
+        margin-bottom: 1rem;
+    }
+
+    .about-contact .about-social-intro {
+        max-width: 34rem;
+        margin: 0 auto 1.75rem;
+        color: var(--color-muted);
+    }
+
+    .about-contact .about-social-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: clamp(1rem, 4vw, 3rem);
+    }
+
+    .about-contact .about-social-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: .4rem;
+        min-width: 0;
+        min-height: var(--control-height);
+        padding: .75rem 1rem;
+        border-radius: 4px;
+        color: var(--color-primary);
+        text-decoration: none;
+        transition: color .2s ease;
+    }
+
+    .about-contact .about-social-link svg {
+        display: block;
+        width: 2rem;
+        height: 2rem;
+        margin-bottom: .35rem;
+        flex-shrink: 0;
+    }
+
+    .about-contact .about-social-name {
+        font-size: .95rem;
+        font-weight: 600;
+    }
+
+    .about-contact .about-social-handle {
+        font-size: .8rem;
+        color: var(--color-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .about-contact .about-social-link:hover
+    .about-social-name {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+    }
+
+    .about-contact .about-social-link:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 4px;
+    }
+
+    @@media (max-width: 560px) {
+        .about-contact .about-social-links {
+            gap: .5rem;
+        }
+
+        .about-contact .about-social-link {
+            padding: .75rem .5rem;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .about-contact .about-social-link {
+            transition: none;
+        }
+    }
+
+
+    /* ---------- Email contact ---------- */
+
+    .about-contact .about-email-contact {
+        padding-bottom: 2rem;
+        margin-bottom: 2rem;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .about-contact .about-email-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: .65rem;
+        min-height: var(--control-height);
+        max-width: 100%;
+        padding: .85rem 1.5rem;
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: #fff;
+        font-size: .9rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .about-contact .about-email-button:hover {
+        background: var(--color-primary-hover);
+        color: #fff;
+    }
+
+    .about-contact .about-email-button:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 4px;
+    }
+
+    .about-contact .about-email-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        flex-shrink: 0;
+    }
+
+    .about-contact .about-email-address {
+        margin: .85rem 0 0;
+        font-size: .9rem;
+        color: var(--color-muted);
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+
+</style>
