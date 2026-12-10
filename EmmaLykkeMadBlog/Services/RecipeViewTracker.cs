@@ -2,45 +2,62 @@ using EmmaLykkeMadBlog.Services.Interfaces;
 
 namespace EmmaLykkeMadBlog.Services;
 
-// Decides whether a page load counts, makes the anonymous visitor value and reports the view to the API.
-public class RecipeViewTracker(IRecipeApiClient api, IVisitorIdService visitors) : IRecipeViewTracker
+public sealed class RecipeViewTracker(
+    IRecipeApiClient api,
+    IVisitorIdService visitors) : IRecipeViewTracker
 {
-    private static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(2);
-
-    // Simple filter for well-known robots. Extend here when needed.
     private static readonly string[] BotWords =
     [
-        "bot", "crawl", "spider", "slurp", "preview", "headless", "monitor",
-        "facebookexternalhit", "curl/", "wget/", "python-requests", "go-http-client", "okhttp"
+        "bot", "crawl", "spider", "slurp", "preview",
+        "headless", "monitor", "facebookexternalhit",
+        "curl/", "wget/", "python-requests",
+        "go-http-client", "okhttp"
     ];
 
-    public async Task TrackAsync(HttpContext http, string slug, CancellationToken ct)
+    public async Task TrackAsync(
+        HttpContext http,
+        string slug,
+        CancellationToken ct)
     {
-        if (!HttpMethods.IsGet(http.Request.Method) || IsPrefetch(http.Request)) return;
+        if (!HttpMethods.IsGet(http.Request.Method))
+            return;
 
-        var userAgent = http.Request.Headers.UserAgent.ToString();
-        if (string.IsNullOrWhiteSpace(userAgent) || IsBot(userAgent)) return;
+        if (http.Request.Headers["Sec-Purpose"].ToString()
+                .Contains("prefetch", StringComparison.OrdinalIgnoreCase) ||
+            http.Request.Headers["Purpose"].ToString()
+                .Contains("prefetch", StringComparison.OrdinalIgnoreCase))
+            return;
 
-        var address = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        var visitorId = visitors.Create(address, userAgent);
+        var visitorId = visitors.GetDailyId(http);
 
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(CallLimit);
+        if (visitorId is null)
+            return;
+
+        var agent = http.Request.Headers.UserAgent.ToString();
+
+        if (string.IsNullOrWhiteSpace(agent) ||
+            BotWords.Any(word => agent.Contains(
+                word, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        using var limit =
+            CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        limit.CancelAfter(TimeSpan.FromSeconds(2));
 
         try
         {
-            await api.TrackViewAsync(slug, visitorId, limit.Token);
+            await api.TrackViewAsync(
+                slug, visitorId, limit.Token);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException)
+            when (!ct.IsCancellationRequested)
         {
-            // Too slow: the view is skipped, the page does not wait.
+            // Statistics must not prevent recipe rendering.
+        }
+        catch (HttpRequestException)
+        {
+            // Skip statistics when the API is unavailable.
         }
     }
-
-    private static bool IsBot(string userAgent) =>
-        BotWords.Any(word => userAgent.Contains(word, StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsPrefetch(HttpRequest request) =>
-        request.Headers["Sec-Purpose"].ToString().Contains("prefetch", StringComparison.OrdinalIgnoreCase) ||
-        request.Headers["Purpose"].ToString().Contains("prefetch", StringComparison.OrdinalIgnoreCase);
 }

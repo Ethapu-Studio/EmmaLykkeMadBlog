@@ -5,24 +5,76 @@ using EmmaLykkeMadBlog.Services.Interfaces;
 
 namespace EmmaLykkeMadBlog.Services;
 
-// Makes the anonymous visitor value: HMAC-SHA256 over address and browser, keyed with a random salt.
-// The salt lives only in memory, is replaced every UTC day and is never saved or logged.
-// Without the salt the value cannot be reversed, and after the day is over nobody can recreate it.
-public class VisitorIdService(TimeProvider clock) : IVisitorIdService
+public sealed class VisitorIdService(
+    TimeProvider clock,
+    CookieConsentService consent) : IVisitorIdService
 {
+    private static readonly object RequestKey = new();
+
     private readonly object gate = new();
     private DateOnly saltDay;
     private byte[] salt = [];
 
-    public string Create(string address, string userAgent)
+    public void Prepare(HttpContext http)
     {
-        var hash = HMACSHA256.HashData(CurrentSalt(), Encoding.UTF8.GetBytes($"{address}|{userAgent}"));
-        return Base64Url.EncodeToString(hash.AsSpan(0, 16)); // 22 URL-safe characters
+        if (!consent.AllowsStatistics(http.Request))
+        {
+            if (http.Request.Cookies.ContainsKey(
+                CookieConsentService.VisitorCookieName))
+            {
+                consent.DeleteVisitorCookie(http.Response);
+            }
+
+            return;
+        }
+
+        http.Request.Cookies.TryGetValue(
+            CookieConsentService.VisitorCookieName,
+            out var visitor);
+
+        if (visitor is null ||
+            visitor.Length != 64 ||
+            !visitor.All(char.IsAsciiHexDigit))
+        {
+            visitor = Convert.ToHexString(
+                RandomNumberGenerator.GetBytes(32));
+
+            http.Response.Headers["Cache-Control"] = "no-store";
+
+            http.Response.Cookies.Append(
+                CookieConsentService.VisitorCookieName,
+                visitor,
+                new CookieOptions
+                {
+                    Path = "/",
+                    Secure = true,
+                    HttpOnly = true,
+                    SameSite = SameSiteMode.Lax,
+                    IsEssential = false,
+                    MaxAge = TimeSpan.FromDays(180),
+                    Expires = clock.GetUtcNow().AddDays(180)
+                });
+        }
+
+        var hash = HMACSHA256.HashData(
+            CurrentSalt(),
+            Encoding.UTF8.GetBytes(visitor.ToUpperInvariant()));
+
+        http.Items[RequestKey] =
+            Base64Url.EncodeToString(hash.AsSpan(0, 16));
+    }
+
+    public string? GetDailyId(HttpContext http)
+    {
+        return http.Items.TryGetValue(RequestKey, out var value)
+            ? value as string
+            : null;
     }
 
     private byte[] CurrentSalt()
     {
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = DateOnly.FromDateTime(
+            clock.GetUtcNow().UtcDateTime);
 
         lock (gate)
         {

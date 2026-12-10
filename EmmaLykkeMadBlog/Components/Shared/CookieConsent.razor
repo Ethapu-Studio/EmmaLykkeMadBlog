@@ -1,0 +1,76 @@
+@using EmmaLykkeMadBlog.Services
+@inject CookieConsentService Consent
+@inject NavigationManager Navigation
+
+@if (HttpContext is not null)
+{
+    var choice = Consent.Read(HttpContext.Request);
+    var returnPath = new Uri(Navigation.Uri).AbsolutePath;
+
+    <details class="cookie-settings" open="@(choice is null)">
+        <summary>Cookieindstillinger</summary>
+
+        <section class="cookie-banner"
+                 aria-labelledby="cookie-heading">
+
+            <div class="cookie-copy">
+                <h2 id="cookie-heading">Vi bruger cookies</h2>
+
+                <p>
+                    Vi bruger nødvendige cookies til login,
+                    sikkerhed og dine cookieindstillinger.
+                    Med dit samtykke bruger vi også cookies
+                    til statistik, så vi kan vise de mest
+                    populære opskrifter.
+                </p>
+
+                <p>
+                    Du kan altid ændre eller trække dit
+                    samtykke tilbage.
+                </p>
+
+                @if (choice is not null)
+                {
+                    <p class="cookie-current">
+                        Statistik:
+                        @(choice == CookieConsentChoice.Statistics
+                            ? "Tilladt" : "Afvist")
+                    </p>
+                }
+            </div>
+
+            <p class="cookie-policy-links">
+                <a href="/privatlivspolitik">Privatlivspolitik</a>
+                · <a href="/cookiepolitik">Cookiepolitik</a>
+            </p>
+
+            <form method="post"
+                  action="/cookies/samtykke"
+                  class="cookie-actions">
+
+                <AntiforgeryToken />
+
+                <input type="hidden"
+                       name="returnUrl"
+                       value="@returnPath" />
+
+                <button type="submit"
+                        name="choice"
+                        value="necessary">
+                    Afvis valgfrie
+                </button>
+
+                <button type="submit"
+                        name="choice"
+                        value="all">
+                    Acceptér alle
+                </button>
+            </form>
+        </section>
+    </details>
+}
+
+@code {
+    [CascadingParameter]
+    public HttpContext? HttpContext { get; set; }
+}

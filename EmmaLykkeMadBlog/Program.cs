@@ -83,6 +83,7 @@ builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(clie
 
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<CookieConsentService>();
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();
 builder.Services.AddScoped<IRecipeViewTracker, RecipeViewTracker>();
 
@@ -177,8 +178,22 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsGet(context.Request.Method) &&
+        context.Request.Path.StartsWithSegments("/opskrift"))
+    {
+        context.RequestServices
+            .GetRequiredService<IVisitorIdService>()
+            .Prepare(context);
+    }
+
+    await next();
+});
+
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+app.MapConsentEndpoints();
 app.MapPortraitEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

@@ -1,0 +1,14 @@
+<section class="information-page page-shell">
+    <h1>@Title</h1>
+    <div class="information-content">
+        @ChildContent
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public RenderFragment? ChildContent { get; set; }
+}

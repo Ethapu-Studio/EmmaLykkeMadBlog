@@ -778,3 +778,167 @@ textarea {
         .recipe-card .media img { transition: none; }
         .recipe-card a:hover .media img { transform: none; }
     }
+
+
+/* Cookie consent */
+
+.cookie-settings {
+    position: fixed;
+    right: var(--gutter);
+    bottom: var(--space-md);
+    z-index: 90;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--gutter));
+    color: var(--color-primary);
+}
+
+.cookie-settings > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-md);
+    font-size: .8rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.cookie-settings > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cookie-settings[open] {
+    width: min(36rem, calc(100% - 2 * var(--gutter)));
+    max-height: 85vh;
+    max-height: 85dvh;
+    overflow-y: auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+}
+
+.cookie-settings[open] > summary {
+    box-shadow: none;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: var(--color-bg);
+}
+
+.cookie-banner {
+    padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+.cookie-banner h2 {
+    margin: 0 0 var(--space-md);
+    font-family: var(--font-heading);
+    font-size: 1.75rem;
+    font-weight: 500;
+    color: var(--color-primary);
+}
+
+.cookie-banner p {
+    margin: 0 0 var(--space-md);
+    color: var(--color-muted);
+    font-size: .9rem;
+    line-height: 1.65;
+}
+
+.cookie-banner .cookie-current {
+    font-weight: 600;
+    color: var(--color-primary);
+}
+
+.cookie-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+}
+
+.cookie-actions button {
+    min-height: var(--control-height);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-control);
+    background: var(--color-primary);
+    color: #fff;
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cookie-actions button:hover {
+    background: var(--color-primary-hover);
+}
+
+@media (max-width: 420px) {
+    .cookie-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cookie-settings {
+        bottom: var(--space-sm);
+    }
+}
+
+
+/* Informational pages */
+
+.information-page {
+    max-width: 58rem;
+    overflow-wrap: anywhere;
+}
+
+.information-page h1,
+.information-page h2 {
+    font-family: var(--font-heading);
+    font-weight: 500;
+    color: var(--color-primary);
+}
+
+.information-page h1 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    margin-bottom: var(--space-xl);
+}
+
+.information-page h2 {
+    font-size: clamp(1.35rem, 3vw, 1.75rem);
+    margin: var(--space-xl) 0 var(--space-md);
+}
+
+.information-content {
+    line-height: 1.8;
+}
+
+.information-content a,
+.cookie-policy-links a {
+    color: var(--color-primary);
+    text-underline-offset: 3px;
+}
+
+.information-table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.information-table table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.information-table th,
+.information-table td {
+    padding: var(--space-sm);
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+}
+
+.information-table th {
+    background: var(--color-bg);
+}
