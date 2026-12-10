@@ -44,7 +44,7 @@
                 <p class="ar-summary" role="alert">Der er fejl i formularen. Ret dem, og gem igen.</p>
             }
 
-            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" GalleryImages="galleryImages" GalleryVersion="@galleryVersion" ImageMessage="@imageMessage" />
+            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" GalleryImages="galleryImages" GalleryVersion="@galleryVersion" RecipeSlug="@Slug" ImageMessage="@imageMessage" />
             <div class="ar-actions">
                 <button type="submit">Gem ændringer</button>
             </div>
@@ -64,6 +64,8 @@
     }
 
 </AdminPageShell>
+
+<RecipeCropDialog />
 
 @code {
     [Parameter] public string Slug { get; set; } = "";

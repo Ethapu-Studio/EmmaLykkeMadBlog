@@ -34,7 +34,7 @@
         <section class="rf-block" aria-labelledby="rf-image-title">
         <h2 id="rf-image-title">Billeder</h2>
 
-        <RecipeGalleryEditor Images="GalleryImages" Version="@GalleryVersion" />
+        <RecipeGalleryEditor Images="GalleryImages" Version="@GalleryVersion" RecipeSlug="@RecipeSlug" />
 
         @if (ImageMessage is not null)
         {
@@ -81,6 +81,7 @@
     // Only the edit page sets these: the picture the recipe has now, and a message about a picture that was rejected.
     [Parameter] public IReadOnlyList<RecipeImageResponse> GalleryImages { get; set; } = [];
     [Parameter] public string GalleryVersion { get; set; } = "";
+    [Parameter] public string RecipeSlug { get; set; } = "";
     [Parameter] public string? ImageMessage { get; set; }
     [Parameter] public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
 

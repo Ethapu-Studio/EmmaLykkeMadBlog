@@ -17,6 +17,9 @@ public sealed class AdminGalleryForm
         public int Id { get; set; }
         public string Key { get; set; } = "";
         public string ImageAlt { get; set; } = "";
+
+        // Null means that no new crop was requested.
+        public ImageCrop? Crop { get; set; }
     }
 
     public static string Serialize(string version, IReadOnlyList<RecipeImageResponse> images) =>
@@ -58,9 +61,19 @@ public sealed class AdminGalleryForm
                     item.ImageAlt.Any(char.IsControl))
                     throw new JsonException();
 
+                // Treat the crop coordinates as untrusted
+                // browser input.
+                if (item.Crop is { } crop && !crop.IsValid())
+                {
+                    errors["Image"] = ["invalid_crop"];
+                    return gallery;
+                }
+
                 if (item.Id > 0)
                 {
-                    if (!ids.Add(item.Id)) throw new JsonException();
+                    if (!ids.Add(item.Id))
+                        throw new JsonException();
+
                     continue;
                 }
 
@@ -114,13 +127,60 @@ public sealed class AdminGalleryForm
         if (existing.Count + newCount > RecipeImageSpec.MaxImages)
             return "gallery_capacity";
 
+        // Apply requested crops to existing photographs.
+        // Each successful operation returns a new
+        // gallery version for the next operation.
+        foreach (var item in Images.Where(
+            i => i.Id > 0 && i.Crop is not null))
+        {
+            var recropped = await api.RecropImageAsync(
+                token,
+                slug,
+                item.Id,
+                new RecipeImageCropRequest(
+                    version,
+                    item.Crop),
+                ct);
+
+            if (recropped.Status != ApiStatus.Ok ||
+                recropped.Value is null)
+            {
+                return recropped.Errors is not null &&
+                    recropped.Errors.TryGetValue(
+                        "Image", out var codes) &&
+                    codes.Length > 0
+                        ? codes[0]
+                        : recropped.Status == ApiStatus.NotFound
+                            ? "source_unavailable"
+                            : "unavailable";
+            }
+
+            version = recropped.Value.Version;
+        }
+
         foreach (var item in Images.Where(i => i.Id == 0))
         {
             var file = http!.Request.Form.Files.GetFile("gallery-" + item.Key)!;
             await using var stream = file.OpenReadStream();
 
-            var uploaded = await api.AppendImageAsync(
-                token, slug, item.ImageAlt.Trim(), version, stream, ct);
+            // Retain the full photograph when a crop
+            // has been selected in the shared cropper.
+            var uploaded = item.Crop is { } crop
+                ? await api.AppendCroppedImageAsync(
+                    token,
+                    slug,
+                    item.ImageAlt.Trim(),
+                    version,
+                    stream,
+                    crop,
+                    ct)
+                : await api.AppendImageAsync(
+                    token,
+                    slug,
+                    item.ImageAlt.Trim(),
+                    version,
+                    stream,
+                    ct);
 
             if (uploaded.Status != ApiStatus.Ok || uploaded.Value is null)
                 return uploaded.Errors is not null &&

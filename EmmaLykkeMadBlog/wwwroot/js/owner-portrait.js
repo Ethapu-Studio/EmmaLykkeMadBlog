@@ -210,6 +210,238 @@
     });
 
 
+
+    // Recipe dialogs use the exact same cropper as
+    // the existing profile picture dialog.
+    const recipeCropDialogs = new WeakMap();
+
+    function getRecipeCropDialog(dialog) {
+        const existing = recipeCropDialogs.get(dialog);
+
+        if (existing) return existing;
+
+        const get = selector =>
+            dialog.querySelector(selector);
+
+        const canvas = get('[data-recipe-crop-canvas]');
+        const controls = get('[data-recipe-crop-controls]');
+        const zoom = get('[data-recipe-crop-zoom]');
+        const reset = get('[data-recipe-crop-reset]');
+        const save = get('[data-recipe-crop-save]');
+        const error = get('[data-recipe-crop-error]');
+
+        let pending = null;
+        let objectUrl = null;
+        let generation = 0;
+        let loading = false;
+
+        const cropper = createImageCropper(
+            canvas,
+            zoom,
+            reset,
+            () => loading
+        );
+
+        function message(text = '') {
+            error.textContent = text;
+            error.hidden = !text;
+        }
+
+        function release() {
+            cropper.clear();
+
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+                objectUrl = null;
+            }
+        }
+
+        function finish(result) {
+            generation++;
+
+            const current = pending;
+            pending = null;
+
+            loading = false;
+
+            release();
+
+            controls.hidden = true;
+            save.disabled = true;
+
+            message();
+
+            if (dialog.open)
+                dialog.close();
+
+            current?.resolve(result);
+        }
+
+        async function open(blob, initialCrop = null) {
+            if (pending || dialog.open)
+                throw new Error('Crop dialog already open');
+
+            if (!(blob instanceof Blob) || !blob.size)
+                throw new Error('Invalid image source');
+
+            const current = ++generation;
+
+            loading = true;
+            controls.hidden = true;
+            save.disabled = true;
+
+            message();
+
+            dialog.showModal();
+
+            const result = new Promise(resolve => {
+                pending = { resolve };
+            });
+
+            const url = URL.createObjectURL(blob);
+            objectUrl = url;
+
+            const candidate = new Image();
+            candidate.src = url;
+
+            try {
+                await candidate.decode();
+
+                if (current !== generation ||
+                    !dialog.open) {
+                    return result;
+                }
+
+                const pixels =
+                    candidate.naturalWidth *
+                    candidate.naturalHeight;
+
+                if (!pixels ||
+                    pixels > Number(dialog.dataset.maxPixels)) {
+                    throw new Error('Invalid resolution');
+                }
+
+                controls.hidden = false;
+
+                cropper.setImage(
+                    candidate,
+                    initialCrop
+                );
+
+                loading = false;
+                save.disabled = false;
+            }
+            catch {
+                if (current === generation) {
+                    release();
+
+                    loading = false;
+
+                    message(
+                        'Billedet kunne ikke åbnes.'
+                    );
+                }
+            }
+
+            return result;
+        }
+
+        save.addEventListener('click', async () => {
+            if (!pending || loading) return;
+
+            cropper.stopDrag();
+
+            const crop = cropper.getCrop();
+
+            if (!crop) return;
+
+            const current = pending;
+
+            loading = true;
+            save.disabled = true;
+
+            try {
+                // A small local preview only.
+                // The full photograph is retained separately.
+                const thumbnail = document.createElement('canvas');
+
+                thumbnail.width = 640;
+                thumbnail.height = 480;
+
+                const context = thumbnail.getContext('2d');
+
+                context.drawImage(
+                    canvas,
+                    0, 0,
+                    thumbnail.width,
+                    thumbnail.height
+                );
+
+                const preview = await new Promise(resolve => {
+                    thumbnail.toBlob(
+                        resolve,
+                        'image/jpeg',
+                        0.9
+                    );
+                });
+
+                if (pending !== current) return;
+
+                if (!preview)
+                    throw new Error('Preview encoding failed');
+
+                finish({ crop, preview });
+            }
+            catch {
+                if (pending !== current) return;
+
+                loading = false;
+                save.disabled = false;
+
+                message('Beskæringen kunne ikke gemmes.');
+            }
+        });
+
+        dialog.querySelectorAll(
+            '[data-recipe-crop-close]'
+        ).forEach(button => {
+            button.addEventListener('click', () => {
+                finish(null);
+            });
+        });
+
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+
+            finish(null);
+        });
+
+        dialog.addEventListener('close', () => {
+            if (!dialog.open && pending)
+                finish(null);
+        });
+
+        const adapter = Object.freeze({
+            open,
+            cancel: () => finish(null)
+        });
+
+        recipeCropDialogs.set(dialog, adapter);
+
+        return adapter;
+    }
+
+    window.EmmaRecipeCropDialog = Object.freeze({
+        open(dialog, blob, initialCrop = null) {
+            return getRecipeCropDialog(dialog)
+                .open(blob, initialCrop);
+        },
+
+        cancel(dialog) {
+            recipeCropDialogs.get(dialog)?.cancel();
+        }
+    });
+
     function initialize(dialog) {
         if (initialized.has(dialog)) return;
 

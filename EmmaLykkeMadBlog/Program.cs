@@ -206,6 +206,7 @@ app.MapStaticAssets();
 app.MapAuthEndpoints();
 app.MapConsentEndpoints();
 app.MapPortraitEndpoints();
+app.MapRecipeCropEndpoints();
 app.MapWebsitePaletteEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

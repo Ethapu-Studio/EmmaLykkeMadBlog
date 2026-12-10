@@ -12,6 +12,8 @@ namespace EmmaLykkeMadBlog.Services;
 // Logs hold the operation name and a status code or error type only: never bodies, headers or tokens.
 public abstract class ApiClientBase(HttpClient http, ILogger logger)
 {
+    protected HttpClient Client => http;
+
     protected async Task<ApiResponse<T>> GetAsync<T>(string operation, string relativeUrl, CancellationToken ct)
         where T : class
     {
@@ -92,6 +94,15 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
                     return new ApiResponse<TResult>(ApiStatus.NotFound);
                 case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
                     return new ApiResponse<TResult>(ApiStatus.Denied);
+                case HttpStatusCode.Conflict:
+                    return new ApiResponse<TResult>(
+                        ApiStatus.Invalid,
+                        null,
+                        new Dictionary<string, string[]>
+                        {
+                            ["Image"] = ["gallery_changed"]
+                        });
+
                 case HttpStatusCode.BadRequest:
                     return new ApiResponse<TResult>(ApiStatus.Invalid, null, await ReadErrorsAsync(response, ct));
             }

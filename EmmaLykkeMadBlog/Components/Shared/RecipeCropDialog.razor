@@ -1,0 +1,89 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+<dialog class="auth-dialog portrait-dialog"
+        data-recipe-crop-dialog
+        aria-label="Beskær billede"
+        data-max-pixels="@RecipeImageSpec.MaxSourcePixels">
+
+    <div class="auth-panel">
+
+        <button type="button"
+                class="auth-close"
+                data-recipe-crop-close>
+            Luk
+        </button>
+
+        <p class="auth-kicker">Opskriftsbilleder</p>
+        <h2>Beskær billede</h2>
+
+        <p class="auth-msg"
+           data-kind="error"
+           data-recipe-crop-error
+           role="alert"
+           hidden></p>
+
+        <div data-recipe-crop-controls hidden>
+
+            <div class="portrait-frame"
+                 style="--crop-image-ratio: 4 / 3;">
+
+                <canvas width="@RecipeImageSpec.MainWidth"
+                        height="@RecipeImageSpec.MainHeight"
+                        data-recipe-crop-canvas
+                        tabindex="0"
+                        aria-label="Beskæring af billede. Brug piletasterne til at flytte billedet.">
+                </canvas>
+
+                <div class="portrait-grid"
+                     aria-hidden="true"></div>
+
+            </div>
+
+            <p class="auth-hint portrait-hint">
+                Træk billedet for at justere placeringen.
+            </p>
+
+            <div class="portrait-zoom">
+
+                <label>
+                    Zoom
+                </label>
+
+                <input type="range"
+                       min="1"
+                       max="4"
+                       step="0.01"
+                       value="1"
+                       aria-label="Zoom"
+                       data-recipe-crop-zoom />
+
+            </div>
+
+            <button type="button"
+                    class="auth-link portrait-reset"
+                    data-recipe-crop-reset>
+                Nulstil beskæring
+            </button>
+
+        </div>
+
+        <div class="portrait-actions">
+
+            <button type="button"
+                    class="portrait-cancel"
+                    data-recipe-crop-close>
+                Annuller
+            </button>
+
+            <button type="button"
+                    class="auth-btn"
+                    data-recipe-crop-save
+                    disabled>
+                Gem billede
+            </button>
+
+        </div>
+
+    </div>
+
+</dialog>

@@ -29,12 +29,77 @@
 
         let selected = items[0] || null;
         let dragged = null;
+        let busy = false;
+        let disposed = false;
+        let activeDialog = null;
+
+        const requestLifetime = new AbortController();
+        const recipeSlug = root.dataset.recipeSlug || "";
+
+        const cropButton =
+            get('[data-gallery-action="crop"]');
+
+        function updateBusy(value) {
+            busy = value;
+
+            picker.disabled =
+                busy || items.length >= max;
+
+            selection.inert = busy;
+            thumbs.inert = busy;
+
+            root.setAttribute(
+                "aria-busy",
+                String(busy)
+            );
+        }
+
+        async function openCrop(source, crop = null) {
+            const dialog = document.querySelector(
+                "[data-recipe-crop-dialog]"
+            );
+
+            if (!dialog || !window.EmmaRecipeCropDialog)
+                throw new Error("Crop dialog unavailable");
+
+            activeDialog = dialog;
+
+            try {
+                return await window.EmmaRecipeCropDialog.open(
+                    dialog,
+                    source,
+                    crop
+                );
+            }
+            finally {
+                activeDialog = null;
+            }
+        }
+
+        function releasePreview(item) {
+            if (item.url.startsWith("blob:"))
+                URL.revokeObjectURL(item.url);
+        }
+
+        function validCrop(crop) {
+            return crop &&
+                Number.isFinite(crop.centerX) &&
+                Number.isFinite(crop.centerY) &&
+                Number.isFinite(crop.zoom) &&
+                crop.centerX >= 0 &&
+                crop.centerX <= 1 &&
+                crop.centerY >= 0 &&
+                crop.centerY <= 1 &&
+                crop.zoom >= 1 &&
+                crop.zoom <= 4;
+        }
 
         function sync() {
             manifest.value = JSON.stringify({
                 version: root.dataset.version,
-                images: items.map(({ id, key, imageAlt }) => ({
-                    id, key, imageAlt
+                images: items.map(({ id, key, imageAlt, crop }) => ({
+                    id, key, imageAlt,
+                    crop: crop || null
                 }))
             });
         }
@@ -42,7 +107,7 @@
         function render() {
             thumbs.replaceChildren();
             count.textContent = `${items.length} af ${max} billeder`;
-            picker.disabled = items.length >= max;
+            picker.disabled = busy || items.length >= max;
 
             items.forEach((item, index) => {
                 const button = document.createElement("button");
@@ -116,46 +181,221 @@
             sync();
         }
 
-        picker.addEventListener("change", () => {
+        async function recropSelected() {
+            if (!selected || busy || disposed) return;
+
+            const item = selected;
+
+            updateBusy(true);
             error.textContent = "";
 
-            for (const file of Array.from(picker.files || [])) {
-                if (items.length >= max) {
-                    error.textContent = "Du kan højst tilføje 10 billeder.";
-                    break;
+            try {
+                let source;
+                let initialCrop = item.crop || null;
+
+                if (item.input) {
+                    source = item.input.files[0];
+                }
+                else {
+                    if (!recipeSlug)
+                        throw new Error("Missing recipe slug");
+
+                    error.textContent = "Henter billede...";
+
+                    const url =
+                        "/admin/opskrift/" +
+                        encodeURIComponent(recipeSlug) +
+                        "/billeder/" +
+                        encodeURIComponent(item.id) +
+                        "/kilde";
+
+                    const response = await fetch(url, {
+                        method: "GET",
+                        credentials: "same-origin",
+                        cache: "no-store",
+                        redirect: "error",
+                        signal: requestLifetime.signal
+                    });
+
+                    if (response.status === 404) {
+                        error.textContent =
+                            "Det oprindelige billede er ikke gemt. " +
+                            "Tilføj originalbilledet igen for at kunne beskære det.";
+                        return;
+                    }
+
+                    if (!response.ok)
+                        throw new Error("Source unavailable");
+
+                    const type =
+                        response.headers.get("Content-Type") || "";
+
+                    if (type.split(";")[0].trim() !== "image/webp")
+                        throw new Error("Invalid source type");
+
+                    const names = [
+                        "X-Crop-Center-X",
+                        "X-Crop-Center-Y",
+                        "X-Crop-Zoom"
+                    ];
+
+                    const values = names.map(name =>
+                        response.headers.get(name));
+
+                    if (values.some(value =>
+                        value === null || !value.trim()))
+                        throw new Error("Missing crop metadata");
+
+                    const savedCrop = {
+                        centerX: Number(values[0]),
+                        centerY: Number(values[1]),
+                        zoom: Number(values[2])
+                    };
+
+                    if (!validCrop(savedCrop))
+                        throw new Error("Invalid crop metadata");
+
+                    initialCrop = item.crop || savedCrop;
+
+                    source = await response.blob();
+
+                    if (!source.size ||
+                        source.size > 200 * 1024 * 1024)
+                        throw new Error("Invalid source size");
                 }
 
-                if (!file.size || file.size > maxBytes) {
-                    error.textContent = `Hvert billede må højst fylde ${maxBytes / 1024 / 1024} MB.`;
-                    continue;
-                }
+                if (disposed || !root.isConnected) return;
 
-                const key = crypto.randomUUID();
-                const input = document.createElement("input");
+                error.textContent = "";
 
-                input.type = "file";
-                input.name = "gallery-" + key;
+                const result = await openCrop(
+                    source,
+                    initialCrop
+                );
 
-                const transfer = new DataTransfer();
-                transfer.items.add(file);
-                input.files = transfer.files;
+                if (disposed ||
+                    !root.isConnected ||
+                    !result)
+                    return;
 
-                files.append(input);
+                if (!validCrop(result.crop))
+                    throw new Error("Invalid crop");
 
-                selected = {
-                    id: 0,
-                    key,
-                    imageAlt: "",
-                    url: URL.createObjectURL(file),
-                    input
-                };
+                const nextUrl =
+                    URL.createObjectURL(result.preview);
 
-                items.push(selected);
+                releasePreview(item);
+
+                item.url = nextUrl;
+                item.crop = result.crop;
+
+                render();
             }
+            catch {
+                if (!disposed) {
+                    error.textContent =
+                        "Billedet kunne ikke beskæres. Prøv igen.";
+                }
+            }
+            finally {
+                if (!disposed) {
+                    updateBusy(false);
+                    render();
+                }
+            }
+        }
+
+        picker.addEventListener("change", async () => {
+            if (busy || disposed) return;
+
+            const chosen = Array.from(
+                picker.files || []
+            );
 
             picker.value = "";
-            render();
+
+            if (!chosen.length) return;
+
+            updateBusy(true);
+            error.textContent = "";
+
+            try {
+                for (const file of chosen) {
+                    if (disposed || !root.isConnected)
+                        break;
+
+                    if (items.length >= max) {
+                        error.textContent =
+                            `Du kan højst tilføje ${max} billeder.`;
+                        break;
+                    }
+
+                    if (!file.size || file.size > maxBytes) {
+                        error.textContent =
+                            `Hvert billede må højst fylde ${maxBytes / 1024 / 1024} MB.`;
+                        continue;
+                    }
+
+                    const result = await openCrop(file);
+
+                    if (disposed || !root.isConnected)
+                        break;
+
+                    // Cancel leaves the image unadded.
+                    if (!result) continue;
+
+                    if (!validCrop(result.crop))
+                        throw new Error("Invalid crop");
+
+                    const key = crypto.randomUUID();
+
+                    const input =
+                        document.createElement("input");
+
+                    input.type = "file";
+                    input.name = "gallery-" + key;
+
+                    const transfer = new DataTransfer();
+
+                    // Retain the full original file,
+                    // not the generated preview.
+                    transfer.items.add(file);
+
+                    input.files = transfer.files;
+
+                    const url =
+                        URL.createObjectURL(result.preview);
+
+                    files.append(input);
+
+                    selected = {
+                        id: 0,
+                        key,
+                        imageAlt: "",
+                        url,
+                        input,
+                        crop: result.crop
+                    };
+
+                    items.push(selected);
+
+                    render();
+                }
+            }
+            catch {
+                if (!disposed) {
+                    error.textContent =
+                        "Billedet kunne ikke tilføjes. Prøv igen.";
+                }
+            }
+            finally {
+                if (!disposed) {
+                    updateBusy(false);
+                    render();
+                }
+            }
         });
+
 
         alt.addEventListener("input", () => {
             if (!selected) return;
@@ -167,15 +407,20 @@
 
         root.querySelectorAll("[data-gallery-action]").forEach(button => {
             button.addEventListener("click", () => {
-                if (!selected) return;
+                if (!selected || busy || disposed) return;
+
+                if (button === cropButton) {
+                    void recropSelected();
+                    return;
+                }
 
                 const index = items.indexOf(selected);
 
                 if (button.dataset.galleryAction === "remove") {
-                    if (selected.input) {
+                    if (selected.input)
                         selected.input.remove();
-                        URL.revokeObjectURL(selected.url);
-                    }
+
+                    releasePreview(selected);
 
                     items.splice(index, 1);
                     selected = items[Math.min(index, items.length - 1)] || null;
@@ -193,6 +438,15 @@
         });
 
         function validate(event) {
+            if (busy) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+
+                error.textContent =
+                    "Afslut beskæringen, inden du gemmer opskriften.";
+
+                return;
+            }
             const invalid = items.find(item =>
                 !item.imageAlt.trim() || item.imageAlt.trim().length > 200);
 
@@ -213,10 +467,19 @@
         render();
 
         return () => {
+            disposed = true;
+
+            requestLifetime.abort();
+
+            if (activeDialog) {
+                window.EmmaRecipeCropDialog?.cancel(
+                    activeDialog
+                );
+            }
+
             form.removeEventListener("submit", validate, true);
-            items.forEach(item => {
-                if (item.input) URL.revokeObjectURL(item.url);
-            });
+
+            items.forEach(releasePreview);
         };
     }
 

@@ -1,0 +1,123 @@
+<style>
+    .auth-dialog.portrait-dialog {
+        width: min(var(--dialog-wide-width), calc(100% - 2 * var(--dialog-gutter)));
+    }
+
+    .portrait-frame {
+        position: relative;
+        width: min(100%, 17rem, 40vh);
+        aspect-ratio: var(--crop-image-ratio, var(--portrait-image-ratio));
+        margin-inline: auto;
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-control);
+        background: var(--color-border);
+    }
+
+    .portrait-frame canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .portrait-frame canvas:active {
+        cursor: grabbing;
+    }
+
+    .portrait-frame:focus-within {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    .portrait-grid {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+            linear-gradient(to right,
+                rgba(255,255,255,.55) 1px,
+                transparent 1px),
+            linear-gradient(to bottom,
+                rgba(255,255,255,.55) 1px,
+                transparent 1px);
+        background-size:
+            calc(100% / 3) calc(100% / 3);
+    }
+
+    .portrait-hint {
+        text-align: center;
+        margin-block: .75rem;
+    }
+
+    .portrait-zoom {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-block: 1rem;
+    }
+
+    .portrait-zoom input {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--color-primary);
+        cursor: pointer;
+    }
+
+    .portrait-reset {
+        display: block;
+        margin: 0 auto 1.25rem;
+        min-height: var(--control-height);
+    }
+
+    .portrait-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+        margin-top: 1.5rem;
+    }
+
+    .portrait-cancel {
+        padding: .8rem;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-control);
+        background: transparent;
+        color: var(--color-primary);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .portrait-actions .auth-btn {
+        padding-inline: var(--space-sm);
+    }
+
+    .portrait-actions button {
+        min-width: 0;
+        min-height: var(--control-height);
+        overflow-wrap: anywhere;
+    }
+
+    .portrait-dialog .portrait-cancel:hover {
+        background: var(--color-bg);
+    }
+
+    .portrait-dialog .portrait-zoom input {
+        min-height: var(--control-height);
+    }
+
+    .portrait-dialog button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    @@media (max-width: 560px) {
+        .portrait-frame {
+            width: min(100%, 15rem, 40vh);
+        }
+
+        .portrait-actions {
+            gap: .5rem;
+        }
+    }
+</style>

@@ -5,6 +5,7 @@
 <div class="rg-editor"
      data-gallery-editor
      data-version="@Version"
+     data-recipe-slug="@RecipeSlug"
      data-images="@JsonSerializer.Serialize(Images, new JsonSerializerOptions(JsonSerializerDefaults.Web))"
      data-max-images="@RecipeImageSpec.MaxImages"
      data-max-bytes="@RecipeImageSpec.MaxUploadBytes">
@@ -24,6 +25,7 @@
         </label>
 
         <div class="rg-actions">
+            <button type="button" data-gallery-action="crop">Beskær</button>
             <button type="button" data-gallery-action="left" aria-label="Flyt til venstre">←</button>
             <button type="button" data-gallery-action="right" aria-label="Flyt til højre">→</button>
             <button type="button" data-gallery-action="remove">Fjern billede</button>
@@ -39,7 +41,7 @@
 
     <p class="rf-error" data-gallery-error role="alert"></p>
     <p class="rf-hint">Træk billederne for at ændre rækkefølgen. Det første billede bruges som forsidebillede. Hvert billede skal have en beskrivelse.</p>
-    <p class="rf-hint">JPEG, PNG eller WebP. Billederne tilpasses automatisk til det korrekte format.</p>
+    <p class="rf-hint">JPEG, PNG eller WebP. Beskær billederne til det korrekte format, inden du gemmer opskriften.</p>
 
     <noscript>Aktivér JavaScript for at redigere billederne.</noscript>
 </div>
@@ -47,6 +49,7 @@
 @code {
     [Parameter] public IReadOnlyList<RecipeImageResponse> Images { get; set; } = [];
     [Parameter] public string Version { get; set; } = "";
+    [Parameter] public string RecipeSlug { get; set; } = "";
 }
 
 <style>

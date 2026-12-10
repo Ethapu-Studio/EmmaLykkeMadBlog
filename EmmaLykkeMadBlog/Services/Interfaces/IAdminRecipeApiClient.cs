@@ -24,6 +24,31 @@ public interface IAdminRecipeApiClient
         string accessToken, string slug, string alt,
         string version, Stream image, CancellationToken ct);
 
+    Task<ApiResponse<RecipeGalleryResponse>>
+        AppendCroppedImageAsync(
+            string accessToken,
+            string slug,
+            string alt,
+            string version,
+            Stream image,
+            ImageCrop crop,
+            CancellationToken ct);
+
+    Task<ApiResponse<RecipeImageSourceResponse>>
+        GetImageSourceAsync(
+            string accessToken,
+            string slug,
+            int imageId,
+            CancellationToken ct);
+
+    Task<ApiResponse<RecipeGalleryResponse>>
+        RecropImageAsync(
+            string accessToken,
+            string slug,
+            int imageId,
+            RecipeImageCropRequest request,
+            CancellationToken ct);
+
     Task<ApiResponse<RecipeGalleryResponse>> UpdateGalleryAsync(
         string accessToken, string slug,
         RecipeGalleryUpdateRequest request, CancellationToken ct);
