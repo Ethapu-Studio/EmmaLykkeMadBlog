@@ -107,6 +107,29 @@
 
     <h2>4. Dine cookievalg</h2>
 
+    <form method="post"
+          action="/cookies/samtykke"
+          class="cookie-actions">
+
+        <AntiforgeryToken />
+
+        <input type="hidden"
+               name="returnUrl"
+               value="/cookiepolitik" />
+
+        <button type="submit"
+                name="choice"
+                value="necessary">
+            Afvis valgfrie
+        </button>
+
+        <button type="submit"
+                name="choice"
+                value="all">
+            Acceptér alle
+        </button>
+    </form>
+
     <ul>
         <li>
             <strong>Acceptér alle:</strong>
@@ -120,7 +143,7 @@
 
     <p>
         Du kan altid ændre eller trække dit samtykke
-        tilbage under Cookieindstillinger.
+        tilbage ved hjælp af knapperne ovenfor.
         Hjemmesidens offentlige indhold er tilgængeligt,
         uanset dit valg.
     </p>

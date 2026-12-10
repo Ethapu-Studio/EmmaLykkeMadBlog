@@ -7,7 +7,7 @@
     var choice = Consent.Read(HttpContext.Request);
     var returnPath = new Uri(Navigation.Uri).AbsolutePath;
 
-    <details class="cookie-settings" open="@(choice is null)">
+    <details class="cookie-settings" open hidden="@(choice is not null)">
         <summary>Cookieindstillinger</summary>
 
         <section class="cookie-banner"
