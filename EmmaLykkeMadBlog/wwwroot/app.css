@@ -942,3 +942,78 @@ textarea {
 .information-table th {
     background: var(--color-bg);
 }
+
+
+/* Individual cookie preferences */
+
+.cookie-customization {
+    margin: 0 clamp(1rem, 3vw, 1.75rem) var(--space-md);
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-sm);
+}
+
+.cookie-customization > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    font-size: .9rem;
+    font-weight: 600;
+    list-style: none;
+}
+
+.cookie-customization > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cookie-category {
+    margin: var(--space-md) 0;
+    padding: var(--space-md) 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    min-width: 0;
+}
+
+div.cookie-category {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+}
+
+.cookie-category legend {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.cookie-category p {
+    margin: var(--space-xs) 0;
+    color: var(--color-muted);
+    font-size: .85rem;
+}
+
+.cookie-category label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: var(--control-height);
+    cursor: pointer;
+}
+
+.cookie-category input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary);
+    flex-shrink: 0;
+}
+
+.cookie-save {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.cookie-settings[hidden] {
+    display: none !important;
+}

@@ -67,6 +67,56 @@
                 </button>
             </form>
         </section>
+        <details class="cookie-customization">
+            <summary>Tilpas cookies</summary>
+
+            <form method="post" action="/cookies/samtykke">
+                <AntiforgeryToken />
+
+                <input type="hidden"
+                       name="returnUrl"
+                       value="@returnPath" />
+
+                <div class="cookie-category">
+                    <div>
+                        <strong>Nødvendige</strong>
+                        <p>Login, sikkerhed og cookieindstillinger.</p>
+                    </div>
+                    <input type="checkbox"
+                           aria-label="Nødvendige cookies"
+                           checked disabled />
+                </div>
+
+                <fieldset class="cookie-category">
+                    <legend>Statistik</legend>
+
+                    <p>
+                        Hjælper os med at vise de mest
+                        populære opskrifter.
+                    </p>
+
+                    <label>
+                        <input type="radio"
+                               name="choice"
+                               value="necessary"
+                               checked="@(choice != CookieConsentChoice.Statistics)" />
+                        Afvis statistik
+                    </label>
+
+                    <label>
+                        <input type="radio"
+                               name="choice"
+                               value="statistics"
+                               checked="@(choice == CookieConsentChoice.Statistics)" />
+                        Tillad statistik
+                    </label>
+                </fieldset>
+
+                <div class="cookie-actions cookie-save">
+                    <button type="submit">Gem mine valg</button>
+                </div>
+            </form>
+        </details>
     </details>
 }
 
