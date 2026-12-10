@@ -2,6 +2,15 @@ namespace EmmaLykkeMadBlog.Services.Interfaces;
 
 public interface IMediaStorage
 {
+    // Private, validated and metadata-free source images.
+    Task<Guid> SaveSourceImageAsync(
+        byte[] image, CancellationToken ct);
+
+    Task<byte[]?> ReadSourceImageAsync(
+        Guid sourceId, CancellationToken ct);
+
+    void DeleteSourceImage(Guid sourceId);
+
     // Writes the main image and its small copy under random names. Returns the main image's relative path.
     Task<string> SaveRecipeImageAsync(byte[] main, byte[] thumb, DateTime utcNow, CancellationToken ct);
 

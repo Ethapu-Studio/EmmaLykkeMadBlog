@@ -1,46 +1,23 @@
 (() => {
     const initialized = new WeakSet();
 
-    function initialize(dialog) {
-        if (initialized.has(dialog)) return;
-
-        initialized.add(dialog);
-
-        const form = dialog.querySelector('[data-portrait-form]');
-        const picker = dialog.querySelector('[data-portrait-source]');
-        const output = dialog.querySelector('[data-portrait-output]');
-        const canvas = dialog.querySelector('[data-portrait-canvas]');
-        const controls = dialog.querySelector('[data-portrait-controls]');
-        const zoomInput = dialog.querySelector('[data-portrait-zoom]');
-        const save = dialog.querySelector('[data-portrait-save]');
-        const reset = dialog.querySelector('[data-portrait-reset]');
-        const error = dialog.querySelector('[data-portrait-error]');
-
+    // Shared by profile, recipe and future article images.
+    // The original drawing and interaction logic is reused.
+    function createImageCropper(
+        canvas,
+        zoomInput,
+        reset,
+        isLocked = () => false
+    ) {
         const ctx = canvas.getContext('2d');
         const width = canvas.width;
         const height = canvas.height;
 
         let image = null;
-        let objectUrl = null;
-        let generation = 0;
         let zoom = 1;
         let x = 0;
         let y = 0;
         let drag = null;
-        let saving = false;
-
-        function message(text = '') {
-            error.textContent = text;
-            error.hidden = !text;
-        }
-
-        function releaseImage() {
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
-
-            objectUrl = null;
-            image = null;
-            drag = null;
-        }
 
         function dimensions() {
             const scale = Math.max(
@@ -83,6 +60,195 @@
             y = (height - h) / 2;
 
             draw();
+        }
+
+        zoomInput.addEventListener('input', () => {
+            if (!image || isLocked()) return;
+
+            const previous = zoom;
+
+            zoom = Number(zoomInput.value);
+
+            const ratio = zoom / previous;
+
+            // Keep the centre of the crop stationary.
+            x = width / 2 - (width / 2 - x) * ratio;
+            y = height / 2 - (height / 2 - y) * ratio;
+
+            draw();
+        });
+
+        reset.addEventListener('click', () => {
+            if (!isLocked()) resetCrop();
+        });
+
+        canvas.addEventListener('pointerdown', event => {
+            if (!image || isLocked() || drag) return;
+            if (event.button !== 0) return;
+
+            drag = {
+                id: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                x,
+                y
+            };
+
+            canvas.setPointerCapture(event.pointerId);
+        });
+
+        canvas.addEventListener('pointermove', event => {
+            if (!drag || drag.id !== event.pointerId) return;
+
+            const bounds = canvas.getBoundingClientRect();
+
+            x = drag.x +
+                (event.clientX - drag.startX) * width / bounds.width;
+
+            y = drag.y +
+                (event.clientY - drag.startY) * height / bounds.height;
+
+            draw();
+        });
+
+        function endDrag(event) {
+            if (drag?.id === event.pointerId) drag = null;
+        }
+
+        canvas.addEventListener('pointerup', endDrag);
+        canvas.addEventListener('pointercancel', endDrag);
+        canvas.addEventListener('lostpointercapture', endDrag);
+
+        canvas.addEventListener('keydown', event => {
+            if (!image || isLocked()) return;
+
+            const step = event.shiftKey ? 100 : 20;
+
+            switch (event.key) {
+                case 'ArrowLeft': x -= step; break;
+                case 'ArrowRight': x += step; break;
+                case 'ArrowUp': y -= step; break;
+                case 'ArrowDown': y += step; break;
+                default: return;
+            }
+
+            event.preventDefault();
+            draw();
+        });
+
+        function setImage(candidate, crop = null) {
+            image = candidate;
+            drag = null;
+
+            resetCrop();
+
+            if (crop) restoreCrop(crop);
+        }
+
+        function clear() {
+            image = null;
+            drag = null;
+
+            ctx.clearRect(0, 0, width, height);
+        }
+
+        function getCrop() {
+            if (!image) return null;
+
+            draw();
+
+            const { w, h } = dimensions();
+
+            return {
+                centerX: (width / 2 - x) / w,
+                centerY: (height / 2 - y) / h,
+                zoom
+            };
+        }
+
+        function restoreCrop(crop) {
+            if (!image) return false;
+
+            if (!Number.isFinite(crop.centerX) ||
+                !Number.isFinite(crop.centerY) ||
+                !Number.isFinite(crop.zoom) ||
+                crop.centerX < 0 ||
+                crop.centerX > 1 ||
+                crop.centerY < 0 ||
+                crop.centerY > 1 ||
+                crop.zoom < 1 ||
+                crop.zoom > 4) {
+                return false;
+            }
+
+            zoom = crop.zoom;
+            zoomInput.value = String(zoom);
+
+            const { w, h } = dimensions();
+
+            x = width / 2 - crop.centerX * w;
+            y = height / 2 - crop.centerY * h;
+
+            draw();
+
+            return true;
+        }
+
+        return {
+            setImage,
+            clear,
+            draw,
+            getCrop,
+            restoreCrop,
+            resetCrop,
+            stopDrag: () => { drag = null; }
+        };
+    }
+
+    window.EmmaImageCropper = Object.freeze({
+        create: createImageCropper
+    });
+
+
+    function initialize(dialog) {
+        if (initialized.has(dialog)) return;
+
+        initialized.add(dialog);
+
+        const form = dialog.querySelector('[data-portrait-form]');
+        const picker = dialog.querySelector('[data-portrait-source]');
+        const output = dialog.querySelector('[data-portrait-output]');
+        const canvas = dialog.querySelector('[data-portrait-canvas]');
+        const controls = dialog.querySelector('[data-portrait-controls]');
+        const zoomInput = dialog.querySelector('[data-portrait-zoom]');
+        const save = dialog.querySelector('[data-portrait-save]');
+        const reset = dialog.querySelector('[data-portrait-reset]');
+        const error = dialog.querySelector('[data-portrait-error]');
+
+
+        let image = null;
+        let objectUrl = null;
+        let generation = 0;
+        let saving = false;
+
+        const cropper = createImageCropper(
+            canvas,
+            zoomInput,
+            reset,
+            () => saving
+        );
+
+        function message(text = '') {
+            error.textContent = text;
+            error.hidden = !text;
+        }
+
+        function releaseImage() {
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+
+            objectUrl = null;
+            image = null;
+            cropper.clear();
         }
 
         picker.addEventListener('change', async () => {
@@ -129,7 +295,7 @@
                 objectUrl = url;
 
                 controls.hidden = false;
-                resetCrop();
+                cropper.setImage(candidate);
                 save.disabled = false;
             }
             catch {
@@ -141,87 +307,13 @@
             }
         });
 
-        zoomInput.addEventListener('input', () => {
-            if (!image || saving) return;
-
-            const previous = zoom;
-
-            zoom = Number(zoomInput.value);
-
-            const ratio = zoom / previous;
-
-            // Keep the centre of the crop stationary.
-            x = width / 2 - (width / 2 - x) * ratio;
-            y = height / 2 - (height / 2 - y) * ratio;
-
-            draw();
-        });
-
-        reset.addEventListener('click', () => {
-            if (!saving) resetCrop();
-        });
-
-        canvas.addEventListener('pointerdown', event => {
-            if (!image || saving || drag) return;
-            if (event.button !== 0) return;
-
-            drag = {
-                id: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                x,
-                y
-            };
-
-            canvas.setPointerCapture(event.pointerId);
-        });
-
-        canvas.addEventListener('pointermove', event => {
-            if (!drag || drag.id !== event.pointerId) return;
-
-            const bounds = canvas.getBoundingClientRect();
-
-            x = drag.x +
-                (event.clientX - drag.startX) * width / bounds.width;
-
-            y = drag.y +
-                (event.clientY - drag.startY) * height / bounds.height;
-
-            draw();
-        });
-
-        function endDrag(event) {
-            if (drag?.id === event.pointerId) drag = null;
-        }
-
-        canvas.addEventListener('pointerup', endDrag);
-        canvas.addEventListener('pointercancel', endDrag);
-        canvas.addEventListener('lostpointercapture', endDrag);
-
-        canvas.addEventListener('keydown', event => {
-            if (!image || saving) return;
-
-            const step = event.shiftKey ? 100 : 20;
-
-            switch (event.key) {
-                case 'ArrowLeft': x -= step; break;
-                case 'ArrowRight': x += step; break;
-                case 'ArrowUp': y -= step; break;
-                case 'ArrowDown': y += step; break;
-                default: return;
-            }
-
-            event.preventDefault();
-            draw();
-        });
-
         form.addEventListener('submit', async event => {
             event.preventDefault();
 
             if (!image || saving) return;
 
             saving = true;
-            drag = null;
+            cropper.stopDrag();
 
             save.disabled = true;
             picker.disabled = true;
@@ -232,7 +324,7 @@
             message();
 
             try {
-                draw();
+                cropper.draw();
 
                 // Send only the finished crop, not the original file.
                 const blob = await new Promise(resolve => {

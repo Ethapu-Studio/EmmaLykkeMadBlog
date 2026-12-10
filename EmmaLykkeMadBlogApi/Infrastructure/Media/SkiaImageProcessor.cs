@@ -107,6 +107,433 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         }
     }
 
+    private const int SourceQuality = 95;
+
+    // WebP supports dimensions up to 16383 pixels.
+    private const int MaxWebpDimension = 16383;
+
+    private const long MaxStoredSourceBytes =
+        200L * 1024 * 1024;
+
+    public async Task<SourceImageProcessResult> ProcessSourceAsync(
+        byte[] bytes, CancellationToken ct)
+    {
+        if (bytes is null || bytes.Length == 0)
+            return SourceImageProcessResult.Failed("invalid_image");
+
+        if (bytes.LongLength > RecipeImageSpec.MaxUploadBytes)
+            return SourceImageProcessResult.Failed("too_large");
+
+        await Gate.WaitAsync(ct);
+
+        try
+        {
+            return await Task.Run(
+                () => ProcessSource(bytes, ct), ct);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private SourceImageProcessResult ProcessSource(
+        byte[] bytes, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+
+            using var data = SKData.CreateCopy(bytes);
+            using var codec = SKCodec.Create(data);
+
+            if (codec is null)
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+
+            if (codec.EncodedFormat is not
+                (SKEncodedImageFormat.Jpeg or
+                 SKEncodedImageFormat.Png or
+                 SKEncodedImageFormat.Webp) ||
+                codec.FrameCount > 1)
+            {
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            var rawWidth = codec.Info.Width;
+            var rawHeight = codec.Info.Height;
+
+            if (rawWidth <= 0 ||
+                rawHeight <= 0 ||
+                (long)rawWidth * rawHeight >
+                    RecipeImageSpec.MaxSourcePixels)
+            {
+                return SourceImageProcessResult.Failed(
+                    "image_too_large");
+            }
+
+            var origin = codec.EncodedOrigin;
+
+            var sideways = origin is
+                SKEncodedOrigin.LeftTop or
+                SKEncodedOrigin.RightTop or
+                SKEncodedOrigin.RightBottom or
+                SKEncodedOrigin.LeftBottom;
+
+            var width = sideways ? rawHeight : rawWidth;
+            var height = sideways ? rawWidth : rawHeight;
+
+            // Do not silently crop or reduce the source
+            // resolution to fit the WebP format.
+            if (width > MaxWebpDimension ||
+                height > MaxWebpDimension)
+            {
+                return SourceImageProcessResult.Failed(
+                    "image_too_large");
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            var decodeInfo = new SKImageInfo(
+                rawWidth,
+                rawHeight,
+                SKColorType.Rgba8888,
+                SKAlphaType.Premul);
+
+            using var bitmap = new SKBitmap(decodeInfo);
+
+            var decodeResult = codec.GetPixels(
+                decodeInfo,
+                bitmap.GetPixels());
+
+            if (decodeResult != SKCodecResult.Success)
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+
+            ct.ThrowIfCancellationRequested();
+
+            using var source = SKImage.FromBitmap(bitmap);
+
+            if (source is null)
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+
+            using var surface = SKSurface.Create(
+                new SKImageInfo(
+                    width,
+                    height,
+                    SKColorType.Rgba8888,
+                    SKAlphaType.Opaque));
+
+            if (surface is null)
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+
+            var canvas = surface.Canvas;
+
+            // Match the existing image processor's
+            // treatment of transparent PNG images.
+            canvas.Clear(SKColors.White);
+
+            ApplyOrientation(
+                canvas, origin, rawWidth, rawHeight);
+
+            canvas.DrawImage(
+                source, 0, 0, Sampling, null);
+
+            ct.ThrowIfCancellationRequested();
+
+            using var fullFrame = surface.Snapshot();
+
+            using var encoded = fullFrame.Encode(
+                SKEncodedImageFormat.Webp,
+                SourceQuality);
+
+            if (encoded is null || encoded.Size <= 0)
+                return SourceImageProcessResult.Failed(
+                    "invalid_image");
+
+            if (encoded.Size > MaxStoredSourceBytes)
+                return SourceImageProcessResult.Failed(
+                    "image_too_large");
+
+            ct.ThrowIfCancellationRequested();
+
+            return new SourceImageProcessResult(
+                encoded.ToArray(),
+                width,
+                height,
+                null);
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                "Source image processing failed: {Error}",
+                ex.GetType().Name);
+
+            return SourceImageProcessResult.Failed(
+                "invalid_image");
+        }
+    }
+
+    public async Task<CroppedImageProcessResult> ProcessCropAsync(
+        byte[] sourceBytes,
+        ImageCrop crop,
+        bool portrait,
+        CancellationToken ct)
+    {
+        if (sourceBytes is null ||
+            sourceBytes.Length == 0)
+        {
+            return CroppedImageProcessResult.Failed(
+                "invalid_image");
+        }
+
+        if (sourceBytes.LongLength > MaxStoredSourceBytes)
+        {
+            return CroppedImageProcessResult.Failed(
+                "image_too_large");
+        }
+
+        if (crop is null || !crop.IsValid())
+        {
+            return CroppedImageProcessResult.Failed(
+                "invalid_crop");
+        }
+
+        await Gate.WaitAsync(ct);
+
+        try
+        {
+            return await Task.Run(
+                () => ProcessCrop(
+                    sourceBytes, crop, portrait, ct),
+                ct);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private CroppedImageProcessResult ProcessCrop(
+        byte[] sourceBytes,
+        ImageCrop crop,
+        bool portrait,
+        CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+
+            using var data = SKData.CreateCopy(sourceBytes);
+            using var codec = SKCodec.Create(data);
+
+            // Retained sources are always upright,
+            // metadata-free WebP still images.
+            if (codec is null ||
+                codec.EncodedFormat !=
+                    SKEncodedImageFormat.Webp ||
+                codec.EncodedOrigin !=
+                    SKEncodedOrigin.TopLeft ||
+                codec.FrameCount > 1)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            var sourceWidth = codec.Info.Width;
+            var sourceHeight = codec.Info.Height;
+
+            if (sourceWidth <= 0 ||
+                sourceHeight <= 0 ||
+                sourceWidth > MaxWebpDimension ||
+                sourceHeight > MaxWebpDimension ||
+                (long)sourceWidth * sourceHeight >
+                    RecipeImageSpec.MaxSourcePixels)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "image_too_large");
+            }
+
+            var outputWidth = portrait
+                ? OwnerPortraitSpec.Width
+                : RecipeImageSpec.MainWidth;
+
+            var outputHeight = portrait
+                ? OwnerPortraitSpec.Height
+                : RecipeImageSpec.MainHeight;
+
+            if (!crop.FitsSource(
+                sourceWidth,
+                sourceHeight,
+                outputWidth,
+                outputHeight))
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_crop");
+            }
+
+            var scale = Math.Max(
+                outputWidth / (double)sourceWidth,
+                outputHeight / (double)sourceHeight
+            ) * crop.Zoom;
+
+            var cropWidth = Math.Min(
+                sourceWidth,
+                outputWidth / scale);
+
+            var cropHeight = Math.Min(
+                sourceHeight,
+                outputHeight / scale);
+
+            // Clamp only floating-point rounding at
+            // already validated image boundaries.
+            var left = Math.Clamp(
+                crop.CenterX * sourceWidth -
+                    cropWidth / 2.0,
+                0.0,
+                sourceWidth - cropWidth);
+
+            var top = Math.Clamp(
+                crop.CenterY * sourceHeight -
+                    cropHeight / 2.0,
+                0.0,
+                sourceHeight - cropHeight);
+
+            ct.ThrowIfCancellationRequested();
+
+            var decodeInfo = new SKImageInfo(
+                sourceWidth,
+                sourceHeight,
+                SKColorType.Rgba8888,
+                SKAlphaType.Premul);
+
+            using var bitmap = new SKBitmap(decodeInfo);
+
+            if (bitmap.GetPixels() == IntPtr.Zero)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            var decodeResult = codec.GetPixels(
+                decodeInfo,
+                bitmap.GetPixels());
+
+            if (decodeResult != SKCodecResult.Success)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            using var source = SKImage.FromBitmap(bitmap);
+
+            if (source is null)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            using var surface = SKSurface.Create(
+                new SKImageInfo(
+                    outputWidth,
+                    outputHeight,
+                    SKColorType.Rgba8888,
+                    SKAlphaType.Opaque));
+
+            if (surface is null)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            var canvas = surface.Canvas;
+
+            canvas.Clear(SKColors.White);
+
+            canvas.Scale(
+                (float)(outputWidth / cropWidth),
+                (float)(outputHeight / cropHeight));
+
+            canvas.Translate(
+                -(float)left,
+                -(float)top);
+
+            canvas.DrawImage(
+                source, 0, 0, Sampling, null);
+
+            using var mainImage = surface.Snapshot();
+
+            ct.ThrowIfCancellationRequested();
+
+            using var mainData = mainImage.Encode(
+                SKEncodedImageFormat.Webp,
+                MainQuality);
+
+            if (mainData is null ||
+                mainData.Size <= 0)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            if (portrait)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                return new CroppedImageProcessResult(
+                    mainData.ToArray(),
+                    null,
+                    null);
+            }
+
+            // The thumbnail uses exactly the same
+            // composition as the public main image.
+            using var thumbImage = DrawThumb(mainImage);
+
+            using var thumbData = thumbImage.Encode(
+                SKEncodedImageFormat.Webp,
+                ThumbQuality);
+
+            if (thumbData is null ||
+                thumbData.Size <= 0)
+            {
+                return CroppedImageProcessResult.Failed(
+                    "invalid_image");
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            return new CroppedImageProcessResult(
+                mainData.ToArray(),
+                thumbData.ToArray(),
+                null);
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                "Image cropping failed: {Error}",
+                ex.GetType().Name);
+
+            return CroppedImageProcessResult.Failed(
+                "invalid_image");
+        }
+    }
+
     private ImageProcessResult Process(byte[] bytes)
     {
         try

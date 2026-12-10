@@ -15,6 +15,7 @@ public class FileMediaStorage : IMediaStorage
         new(@"^recipes/\d{4}/\d{2}/[0-9a-f]{32}\.webp$", RegexOptions.Compiled);
 
     private readonly string root;
+    private readonly string privateRoot;
     private readonly ILogger<FileMediaStorage> logger;
 
     public FileMediaStorage(IOptions<MediaOptions> options, ILogger<FileMediaStorage> logger)
@@ -23,6 +24,176 @@ public class FileMediaStorage : IMediaStorage
 
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Value.RootPath));
         Directory.CreateDirectory(root); // fails loudly at startup if the drive or folder is wrong
+
+        // Default to a sibling directory, not a child
+        // of the publicly served media root.
+        var parent = Path.GetDirectoryName(root)
+            ?? throw new InvalidOperationException(
+                "The media root must have a parent directory.");
+
+        var configuredPrivateRoot = options.Value.PrivateRootPath;
+
+        privateRoot = Path.TrimEndingDirectorySeparator(
+            Path.GetFullPath(
+                string.IsNullOrWhiteSpace(configuredPrivateRoot)
+                    ? Path.Combine(parent,
+                        Path.GetFileName(root) + "-private")
+                    : configuredPrivateRoot));
+
+        if (PathsOverlap(root, privateRoot))
+            throw new InvalidOperationException(
+                "Public and private media directories must not overlap.");
+
+        EnsureNoReparsePoints(root);
+        EnsureNoReparsePoints(privateRoot);
+
+        Directory.CreateDirectory(privateRoot);
+
+        EnsureNoReparsePoints(privateRoot);
+    }
+
+    // Source images use an independent identifier so
+    // recropping does not change the retained original.
+    public async Task<Guid> SaveSourceImageAsync(
+        byte[] image, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+
+        if (image.Length == 0)
+            throw new ArgumentException(
+                "Source image is empty.", nameof(image));
+
+        var sourceId = Guid.NewGuid();
+        var destination = SourcePath(sourceId);
+
+        var temporary = Path.Combine(
+            privateRoot,
+            Guid.NewGuid().ToString("N") + ".tmp");
+
+        try
+        {
+            await WriteNewAsync(temporary, image, ct);
+
+            ct.ThrowIfCancellationRequested();
+
+            // Never replace an existing source image.
+            File.Move(temporary, destination);
+
+            return sourceId;
+        }
+        finally
+        {
+            DeleteQuietly(temporary);
+        }
+    }
+
+    public async Task<byte[]?> ReadSourceImageAsync(
+        Guid sourceId, CancellationToken ct)
+    {
+        var path = SourcePath(sourceId);
+
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            // Separate upper bound for internally encoded
+            // source images, not the browser upload limit.
+            const long maxStoredSourceBytes =
+                200L * 1024 * 1024;
+
+            if (stream.Length <= 0 ||
+                stream.Length > maxStoredSourceBytes)
+            {
+                throw new InvalidDataException(
+                    "Invalid stored source image size.");
+            }
+
+            var bytes = new byte[(int)stream.Length];
+
+            await stream.ReadExactlyAsync(
+                bytes.AsMemory(), ct);
+
+            return bytes;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public void DeleteSourceImage(Guid sourceId)
+    {
+        DeleteQuietly(SourcePath(sourceId));
+    }
+
+    private string SourcePath(Guid sourceId)
+    {
+        if (sourceId == Guid.Empty)
+            throw new ArgumentException(
+                "Invalid source image identifier.",
+                nameof(sourceId));
+
+        EnsureNoReparsePoints(privateRoot);
+
+        var path = Path.Combine(
+            privateRoot,
+            sourceId.ToString("N") + ".webp");
+
+        EnsureNoReparsePoints(path);
+
+        return path;
+    }
+
+    private static bool PathsOverlap(
+        string first, string second)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        static string WithSeparator(string path) =>
+            Path.EndsInDirectorySeparator(path)
+                ? path
+                : path + Path.DirectorySeparatorChar;
+
+        return string.Equals(first, second, comparison) ||
+            WithSeparator(first).StartsWith(
+                WithSeparator(second), comparison) ||
+            WithSeparator(second).StartsWith(
+                WithSeparator(first), comparison);
+    }
+
+    // Reject symbolic links and Windows junctions in
+    // storage paths to avoid accidental directory aliases.
+    private static void EnsureNoReparsePoints(string path)
+    {
+        string? current = Path.GetFullPath(path);
+
+        while (!string.IsNullOrEmpty(current))
+        {
+            try
+            {
+                var attributes = File.GetAttributes(current);
+
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException(
+                        "Media storage cannot use symbolic links or junctions.");
+            }
+            catch (FileNotFoundException)
+            {
+                // A new source file need not exist yet.
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // A new storage directory need not exist yet.
+            }
+
+            current = Path.GetDirectoryName(current);
+        }
     }
 
     public async Task<string> SaveRecipeImageAsync(byte[] main, byte[] thumb, DateTime utcNow, CancellationToken ct)

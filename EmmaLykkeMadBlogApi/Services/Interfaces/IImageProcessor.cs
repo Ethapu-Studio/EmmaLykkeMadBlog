@@ -1,3 +1,4 @@
+using EmmaLykkeMadBlog.Utility.Models;
 using EmmaLykkeMadBlog.DTOs;
 
 namespace EmmaLykkeMadBlog.Services.Interfaces;
@@ -5,6 +6,20 @@ namespace EmmaLykkeMadBlog.Services.Interfaces;
 public interface IImageProcessor
 {
     // Checks an upload and turns it into the two standard images. Anything doubtful becomes an error code.
+    // Retains the complete upright photograph,
+    // re-encoded without original file metadata.
+    // Generates public images from an upright,
+    // privately retained full-frame source.
+    // Portraits have no thumbnail.
+    Task<CroppedImageProcessResult> ProcessCropAsync(
+        byte[] sourceBytes,
+        ImageCrop crop,
+        bool portrait,
+        CancellationToken ct);
+
+    Task<SourceImageProcessResult> ProcessSourceAsync(
+        byte[] bytes, CancellationToken ct);
+
     Task<ImageProcessResult> ProcessAsync(byte[] bytes, CancellationToken ct);
 
     Task<byte[]?> ProcessPortraitAsync(

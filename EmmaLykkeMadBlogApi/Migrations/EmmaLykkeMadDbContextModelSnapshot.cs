@@ -314,6 +314,18 @@ namespace EmmaLykkeMadBlogApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<double?>("CropCenterX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_center_x");
+
+                    b.Property<double?>("CropCenterY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_center_y");
+
+                    b.Property<double?>("CropZoom")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_zoom");
+
                     b.Property<string>("ImageAlt")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -333,6 +345,10 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
+
+                    b.Property<Guid?>("SourceImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_image_id");
 
                     b.HasKey("Id");
 

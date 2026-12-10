@@ -130,13 +130,348 @@ public class RecipeImageService(
         }
 
         foreach (var image in removed)
+        {
             media.DeleteRecipeImage(image.ImagePath);
+
+            if (image.SourceImageId is { } sourceId &&
+                sourceId != Guid.Empty)
+            {
+                media.DeleteSourceImage(sourceId);
+            }
+        }
 
         cache.ForgetRecipe(slug);
         logger.LogInformation("Admin {UserId} updated gallery for recipe {RecipeId}",
             adminId, recipe.Id);
 
         return RecipeGalleryResult.Saved(recipe);
+    }
+
+    public async Task<RecipeGalleryResult> AppendCroppedAsync(
+        Guid adminId,
+        string slug,
+        string? alt,
+        string? version,
+        Stream body,
+        ImageCrop crop,
+        CancellationToken ct)
+    {
+        if (crop is null || !crop.IsValid())
+            return RecipeGalleryResult.Failed(
+                "invalid_crop");
+
+        var recipe = await recipes.GetBySlugAsync(
+            slug, ct);
+
+        if (recipe is null)
+            return RecipeGalleryResult.Failed(
+                "not_found");
+
+        if (RecipeGalleryResult.Snapshot(recipe).Version
+            != version)
+        {
+            return RecipeGalleryResult.Failed(
+                "gallery_changed");
+        }
+
+        if (recipe.Images.Count >= RecipeImageSpec.MaxImages)
+            return RecipeGalleryResult.Failed(
+                "too_many_images");
+
+        if (!ValidAlt(alt))
+            return RecipeGalleryResult.Failed(
+                "alt_required");
+
+        var bytes = await ReadLimitedAsync(
+            body,
+            RecipeImageSpec.MaxUploadBytes,
+            ct);
+
+        if (bytes is null)
+            return RecipeGalleryResult.Failed(
+                "too_large");
+
+        var source = await processor.ProcessSourceAsync(
+            bytes, ct);
+
+        if (!source.Succeeded)
+            return RecipeGalleryResult.Failed(
+                source.ErrorCode ?? "invalid_image");
+
+        if (!crop.FitsSource(
+            source.Width,
+            source.Height,
+            RecipeImageSpec.MainWidth,
+            RecipeImageSpec.MainHeight))
+        {
+            return RecipeGalleryResult.Failed(
+                "invalid_crop");
+        }
+
+        var cropped = await processor.ProcessCropAsync(
+            source.Image!,
+            crop,
+            false,
+            ct);
+
+        if (!cropped.Succeeded ||
+            cropped.Thumb is null)
+        {
+            return RecipeGalleryResult.Failed(
+                cropped.ErrorCode ?? "invalid_image");
+        }
+
+        Guid? sourceId = null;
+        string? path = null;
+
+        var databaseWriteStarted = false;
+
+        try
+        {
+            sourceId = await media.SaveSourceImageAsync(
+                source.Image!, ct);
+
+            path = await media.SaveRecipeImageAsync(
+                cropped.Main!,
+                cropped.Thumb,
+                clock.GetUtcNow().UtcDateTime,
+                ct);
+
+            recipe.Images.Add(new RecipeImage
+            {
+                ImagePath = path,
+                ImageAlt = alt!.Trim(),
+                SortOrder = recipe.Images.Count,
+
+                SourceImageId = sourceId,
+
+                CropCenterX = crop.CenterX,
+                CropCenterY = crop.CenterY,
+                CropZoom = crop.Zoom
+            });
+
+            SyncCover(recipe);
+
+            ct.ThrowIfCancellationRequested();
+
+            databaseWriteStarted = true;
+
+            await recipes.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (path is not null)
+                media.DeleteRecipeImage(path);
+
+            if (sourceId is { } id)
+                media.DeleteSourceImage(id);
+
+            return RecipeGalleryResult.Failed(
+                "gallery_changed");
+        }
+        catch
+        {
+            // Before the database write, new files are
+            // safe to remove. If the commit outcome is
+            // uncertain, retain them for reconciliation.
+            if (!databaseWriteStarted)
+            {
+                if (path is not null)
+                    media.DeleteRecipeImage(path);
+
+                if (sourceId is { } id)
+                    media.DeleteSourceImage(id);
+            }
+            else
+            {
+                logger.LogWarning(
+                    "Image save outcome uncertain for recipe {RecipeId}",
+                    recipe.Id);
+            }
+
+            throw;
+        }
+
+        cache.ForgetRecipe(slug);
+
+        logger.LogInformation(
+            "Admin {UserId} added a cropped image to recipe {RecipeId}",
+            adminId,
+            recipe.Id);
+
+        return RecipeGalleryResult.Saved(recipe);
+    }
+
+    public async Task<RecipeGalleryResult> RecropAsync(
+        Guid adminId,
+        string slug,
+        int imageId,
+        string? version,
+        ImageCrop crop,
+        CancellationToken ct)
+    {
+        if (crop is null || !crop.IsValid())
+            return RecipeGalleryResult.Failed(
+                "invalid_crop");
+
+        var recipe = await recipes.GetBySlugAsync(
+            slug, ct);
+
+        if (recipe is null)
+            return RecipeGalleryResult.Failed(
+                "not_found");
+
+        if (RecipeGalleryResult.Snapshot(recipe).Version
+            != version)
+        {
+            return RecipeGalleryResult.Failed(
+                "gallery_changed");
+        }
+
+        var image = recipe.Images.FirstOrDefault(
+            i => i.Id == imageId);
+
+        if (image is null)
+            return RecipeGalleryResult.Failed(
+                "not_found");
+
+        if (image.SourceImageId is not { } sourceId ||
+            sourceId == Guid.Empty)
+        {
+            return RecipeGalleryResult.Failed(
+                "source_unavailable");
+        }
+
+        var source = await media.ReadSourceImageAsync(
+            sourceId, ct);
+
+        if (source is null)
+            return RecipeGalleryResult.Failed(
+                "source_unavailable");
+
+        var cropped = await processor.ProcessCropAsync(
+            source,
+            crop,
+            false,
+            ct);
+
+        if (!cropped.Succeeded ||
+            cropped.Thumb is null)
+        {
+            return RecipeGalleryResult.Failed(
+                cropped.ErrorCode ?? "invalid_image");
+        }
+
+        var oldPath = image.ImagePath;
+
+        string? newPath = null;
+
+        var databaseWriteStarted = false;
+
+        try
+        {
+            newPath = await media.SaveRecipeImageAsync(
+                cropped.Main!,
+                cropped.Thumb,
+                clock.GetUtcNow().UtcDateTime,
+                ct);
+
+            image.ImagePath = newPath;
+
+            image.CropCenterX = crop.CenterX;
+            image.CropCenterY = crop.CenterY;
+            image.CropZoom = crop.Zoom;
+
+            SyncCover(recipe);
+
+            ct.ThrowIfCancellationRequested();
+
+            databaseWriteStarted = true;
+
+            await recipes.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (newPath is not null)
+                media.DeleteRecipeImage(newPath);
+
+            return RecipeGalleryResult.Failed(
+                "gallery_changed");
+        }
+        catch
+        {
+            if (!databaseWriteStarted)
+            {
+                if (newPath is not null)
+                    media.DeleteRecipeImage(newPath);
+            }
+            else
+            {
+                logger.LogWarning(
+                    "Image recrop outcome uncertain for recipe {RecipeId}",
+                    recipe.Id);
+            }
+
+            throw;
+        }
+
+        // The new image is committed. Invalidate cached
+        // recipe data before removing the old image.
+        cache.ForgetRecipe(slug);
+
+        media.DeleteRecipeImage(oldPath);
+
+        logger.LogInformation(
+            "Admin {UserId} recropped image {ImageId} for recipe {RecipeId}",
+            adminId,
+            imageId,
+            recipe.Id);
+
+        return RecipeGalleryResult.Saved(recipe);
+    }
+
+    public async Task<(byte[] Image, ImageCrop Crop)?>
+        GetSourceAsync(
+            string slug,
+            int imageId,
+            CancellationToken ct)
+    {
+        var recipe = await recipes.GetBySlugAsync(
+            slug, ct);
+
+        if (recipe is null)
+            return null;
+
+        var image = recipe.Images.FirstOrDefault(
+            i => i.Id == imageId);
+
+        if (image is null ||
+            image.SourceImageId is not { } sourceId ||
+            sourceId == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (image.CropCenterX is not { } centerX ||
+            image.CropCenterY is not { } centerY ||
+            image.CropZoom is not { } zoom)
+        {
+            return null;
+        }
+
+        var crop = new ImageCrop(
+            centerX, centerY, zoom);
+
+        if (!crop.IsValid())
+            return null;
+
+        var source = await media.ReadSourceImageAsync(
+            sourceId, ct);
+
+        if (source is null)
+            return null;
+
+        return (source, crop);
     }
 
     private static bool ValidAlt(string? alt) =>

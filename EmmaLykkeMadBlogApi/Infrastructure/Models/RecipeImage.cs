@@ -30,4 +30,17 @@ public class RecipeImage
 
     [Column("sort_order")]
     public int SortOrder { get; set; }
+
+    // Null for images uploaded before non-destructive cropping.
+    [Column("source_image_id")]
+    public Guid? SourceImageId { get; set; }
+
+    [Column("crop_center_x")]
+    public double? CropCenterX { get; set; }
+
+    [Column("crop_center_y")]
+    public double? CropCenterY { get; set; }
+
+    [Column("crop_zoom")]
+    public double? CropZoom { get; set; }
 }

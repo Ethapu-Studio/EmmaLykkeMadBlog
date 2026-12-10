@@ -101,6 +101,138 @@ public class AdminRecipesController(IAdminRecipeService recipes, IRecipeImageSer
         return GalleryResult(await images.UpdateAsync(adminId, slug, request, ct));
     }
 
+    [HttpPost("{slug}/images/cropped")]
+    [RequestSizeLimit(RecipeImageSpec.MaxUploadBytes)]
+    public async Task<ActionResult<RecipeGalleryResponse>>
+        AppendCroppedImage(
+            string slug,
+            [FromQuery] string? alt,
+            [FromQuery] string? version,
+            [FromQuery] double? centerX,
+            [FromQuery] double? centerY,
+            [FromQuery] double? zoom,
+            CancellationToken ct)
+    {
+        if (!Guid.TryParse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            out var adminId))
+        {
+            return Unauthorized();
+        }
+
+        if (centerX is not { } x ||
+            centerY is not { } y ||
+            zoom is not { } z)
+        {
+            return BadRequest(new
+            {
+                code = "invalid_crop"
+            });
+        }
+
+        var crop = new ImageCrop(x, y, z);
+
+        if (!crop.IsValid())
+            return BadRequest(new
+            {
+                code = "invalid_crop"
+            });
+
+        return GalleryResult(
+            await images.AppendCroppedAsync(
+                adminId,
+                slug,
+                alt,
+                version,
+                Request.Body,
+                crop,
+                ct));
+    }
+
+    [HttpGet("{slug}/images/{imageId:int}/source")]
+    [ResponseCache(
+        NoStore = true,
+        Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetImageSource(
+        string slug,
+        int imageId,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            out _))
+        {
+            return Unauthorized();
+        }
+
+        if (imageId <= 0)
+            return NotFound();
+
+        var result = await images.GetSourceAsync(
+            slug, imageId, ct);
+
+        if (result is not { } source)
+            return NotFound();
+
+        Response.Headers["Cache-Control"] =
+            "private, no-store, max-age=0";
+
+        Response.Headers["X-Content-Type-Options"] =
+            "nosniff";
+
+        var culture =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        Response.Headers["X-Crop-Center-X"] =
+            source.Crop.CenterX.ToString("R", culture);
+
+        Response.Headers["X-Crop-Center-Y"] =
+            source.Crop.CenterY.ToString("R", culture);
+
+        Response.Headers["X-Crop-Zoom"] =
+            source.Crop.Zoom.ToString("R", culture);
+
+        return File(source.Image, "image/webp");
+    }
+
+    [HttpPut("{slug}/images/{imageId:int}/crop")]
+    [RequestSizeLimit(JsonBodyLimit)]
+    public async Task<ActionResult<RecipeGalleryResponse>>
+        RecropImage(
+            string slug,
+            int imageId,
+            RecipeImageCropRequest request,
+            CancellationToken ct)
+    {
+        if (!Guid.TryParse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            out var adminId))
+        {
+            return Unauthorized();
+        }
+
+        if (imageId <= 0)
+            return NotFound();
+
+        if (request.Crop is not { } crop ||
+            !crop.IsValid())
+        {
+            return BadRequest(new
+            {
+                code = "invalid_crop"
+            });
+        }
+
+        return GalleryResult(
+            await images.RecropAsync(
+                adminId,
+                slug,
+                imageId,
+                request.Version,
+                crop,
+                ct));
+    }
+
     private ActionResult<RecipeGalleryResponse> GalleryResult(RecipeGalleryResult result)
     {
         if (result.Gallery is not null) return Ok(result.Gallery);
