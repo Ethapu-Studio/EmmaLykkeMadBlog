@@ -1,4 +1,4 @@
-﻿using EmmaLykkeMadBlog.Infrastructure;
+using EmmaLykkeMadBlog.Infrastructure;
 using EmmaLykkeMadBlog.Infrastructure.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -131,6 +131,8 @@ if (!string.IsNullOrWhiteSpace(keyPath))
 // Account services
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IWebsiteSettingsRepository, WebsiteSettingsRepository>();
+builder.Services.AddScoped<IWebsiteSettingsService, WebsiteSettingsService>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAccountEmailService, AccountEmailService>();
 builder.Services.AddScoped<IAccountRepository, AccountRepository>();

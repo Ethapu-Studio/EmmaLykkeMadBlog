@@ -22,10 +22,17 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
         public virtual DbSet<RecipeStep> RecipeStep { get; set; } = null!;
         public virtual DbSet<RecipeViewDaily> RecipeViewDaily { get; set; } = null!;
         public virtual DbSet<PopularRecipe> PopularRecipe { get; set; } = null!;
+        public virtual DbSet<WebsiteSettings> WebsiteSettings { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<WebsiteSettings>()
+            .ToTable("website_settings", table =>
+                table.HasCheckConstraint(
+                    "CK_website_settings_singleton",
+                    "id = 1"));
 
         modelBuilder.Entity<RecipeImage>()
             .ToTable("recipe_image", table =>

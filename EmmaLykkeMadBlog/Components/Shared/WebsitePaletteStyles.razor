@@ -1,0 +1,24 @@
+@using EmmaLykkeMadBlog.Services
+@using EmmaLykkeMadBlog.Utility.Models
+@inject WebsitePaletteClient PaletteClient
+
+<style id="website-palette">
+    :root {
+        --color-primary: @palette.Primary;
+        --color-primary-hover: @palette.PrimaryHover;
+        --color-bg: @palette.HeaderBackground;
+        --color-page-bg: @palette.PageBackground;
+        --color-surface: @palette.Surface;
+        --color-muted: @palette.Muted;
+        --color-border: @palette.Border;
+    }
+</style>
+
+@code {
+    private WebsitePalette palette = WebsitePalette.Default;
+
+    protected override async Task OnInitializedAsync()
+    {
+        palette = await PaletteClient.GetAsync();
+    }
+}

@@ -1,0 +1,147 @@
+@using EmmaLykkeMadBlog.Services
+@using EmmaLykkeMadBlog.Utility.Models
+@inject WebsitePaletteClient PaletteClient
+
+<dialog class="auth-dialog design-dialog"
+        data-design-dialog
+        aria-labelledby="design-title">
+
+    <div class="auth-panel">
+
+        <button type="button"
+                class="auth-close"
+                data-design-close>
+            Luk
+        </button>
+
+        <p class="auth-kicker">Hjemmesiden</p>
+        <h2 id="design-title">Tilpas design</h2>
+
+        <p class="auth-hint">
+            Tilpas hjemmesidens farvepalette.
+        </p>
+
+        <form method="post"
+              action="/admin/design"
+              data-design-form>
+
+            <AntiforgeryToken />
+
+            <div class="design-colors">
+
+                @foreach (var field in Fields)
+                {
+                    <div class="design-color-row"
+                         data-design-color
+                         data-variable="@field.Variable"
+                         data-default="@field.Default">
+
+                        <label for="@($"design-{field.Name}")">
+                            @field.Label
+                        </label>
+
+                        <input type="color"
+                               value="@field.Value"
+                               aria-label="@($"Vælg {field.Label}")"
+                               data-design-picker />
+
+                        <input type="text"
+                               id="@($"design-{field.Name}")"
+                               name="@field.Name"
+                               value="@field.Value"
+                               maxlength="7"
+                               pattern="#[0-9a-fA-F]{6}"
+                               autocomplete="off"
+                               spellcheck="false"
+                               required
+                               data-design-hex />
+
+                    </div>
+                }
+
+            </div>
+
+            <p class="auth-msg"
+               data-kind="error"
+               data-design-error
+               role="alert"
+               hidden></p>
+
+            <button type="button"
+                    class="auth-link design-reset"
+                    data-design-reset>
+                Gendan standardfarver
+            </button>
+
+            <div class="design-actions">
+
+                <button type="button"
+                        class="design-cancel"
+                        data-design-close>
+                    Annuller
+                </button>
+
+                <button type="submit"
+                        class="auth-btn"
+                        data-design-save>
+                    Gem farver
+                </button>
+
+            </div>
+
+            <p class="auth-hint"
+               role="status"
+               data-design-status></p>
+
+        </form>
+
+    </div>
+
+</dialog>
+
+@code {
+    private WebsitePalette palette = WebsitePalette.Default;
+
+    protected override async Task OnInitializedAsync()
+    {
+        palette = await PaletteClient.GetAsync();
+    }
+
+    private sealed record ColorField(
+        string Name,
+        string Label,
+        string Variable,
+        string Value,
+        string Default);
+
+    private ColorField[] Fields =>
+    [
+        new("Primary", "Primærfarve",
+            "--color-primary",
+            palette.Primary, WebsitePalette.Default.Primary),
+
+        new("PrimaryHover", "Hoverfarve",
+            "--color-primary-hover",
+            palette.PrimaryHover, WebsitePalette.Default.PrimaryHover),
+
+        new("HeaderBackground", "Headerbaggrund",
+            "--color-bg",
+            palette.HeaderBackground, WebsitePalette.Default.HeaderBackground),
+
+        new("PageBackground", "Sidebaggrund",
+            "--color-page-bg",
+            palette.PageBackground, WebsitePalette.Default.PageBackground),
+
+        new("Surface", "Overflader",
+            "--color-surface",
+            palette.Surface, WebsitePalette.Default.Surface),
+
+        new("Muted", "Sekundær tekst",
+            "--color-muted",
+            palette.Muted, WebsitePalette.Default.Muted),
+
+        new("Border", "Kanter",
+            "--color-border",
+            palette.Border, WebsitePalette.Default.Border)
+    ];
+}

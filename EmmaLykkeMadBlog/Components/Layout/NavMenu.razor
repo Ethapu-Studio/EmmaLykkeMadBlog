@@ -54,6 +54,11 @@
                                         Skift profilbillede
                                     </button>
                                 </li>
+                                <li>
+                                    <button type="button" data-design-open>
+                                        Tilpas design
+                                    </button>
+                                </li>
                             </AuthorizeView>
                         </ul>
                     </details>
@@ -69,6 +74,7 @@
 <AuthorizeView Roles="Admin">
     <Authorized>
         <EmmaLykkeMadBlog.Components.Shared.OwnerPortraitDialog />
+        <EmmaLykkeMadBlog.Components.Shared.WebsitePaletteDialog />
     </Authorized>
 </AuthorizeView>
 

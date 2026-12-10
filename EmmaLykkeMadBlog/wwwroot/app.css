@@ -1017,3 +1017,96 @@ div.cookie-category {
 .cookie-settings[hidden] {
     display: none !important;
 }
+
+/* Website palette editor */
+
+.auth-dialog.design-dialog {
+    width: min(var(--dialog-wide-width),
+        calc(100% - 2 * var(--dialog-gutter)));
+}
+
+.design-colors {
+    margin-block: 1.25rem;
+}
+
+.design-color-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px 100px;
+    align-items: center;
+    gap: .65rem;
+    padding-block: .4rem;
+}
+
+.design-color-row label {
+    font-size: .9rem;
+    color: var(--color-primary);
+    overflow-wrap: anywhere;
+}
+
+.design-color-row input[type="color"] {
+    width: 44px;
+    height: 44px;
+    padding: 3px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    cursor: pointer;
+}
+
+.design-color-row input[type="text"] {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: .5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-family: monospace;
+    font-size: .9rem;
+}
+
+.design-reset {
+    display: block;
+    margin: 0 auto 1rem;
+    min-height: var(--control-height);
+}
+
+.design-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+}
+
+.design-actions button {
+    min-height: var(--control-height);
+}
+
+.design-cancel {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+.design-cancel:hover {
+    background: var(--color-bg);
+}
+
+.design-dialog button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.design-dialog [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 420px) {
+    .design-color-row {
+        grid-template-columns: minmax(0, 1fr) 44px 88px;
+        gap: .4rem;
+    }
+}

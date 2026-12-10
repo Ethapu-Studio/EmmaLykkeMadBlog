@@ -83,6 +83,17 @@ builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(clie
 
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddHttpClient("WebsitePalette", client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(2);
+    client.MaxResponseContentBufferSize = 16384;
+})
+.ConfigurePrimaryHttpMessageHandler(() =>
+    new SocketsHttpHandler { AllowAutoRedirect = false });
+
+builder.Services.AddSingleton<WebsitePaletteClient>();
 builder.Services.AddSingleton<CookieConsentService>();
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();
 builder.Services.AddScoped<IRecipeViewTracker, RecipeViewTracker>();
@@ -195,6 +206,7 @@ app.MapStaticAssets();
 app.MapAuthEndpoints();
 app.MapConsentEndpoints();
 app.MapPortraitEndpoints();
+app.MapWebsitePaletteEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
