@@ -1,3 +1,6 @@
+using System.Text.Json;
+using EmmaLykkeMadBlog.DTOs;
+
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -219,6 +222,285 @@ public class FileMediaStorage : IMediaStorage
         }
 
         return relative;
+    }
+
+    private const int MaxPortraitMetadataBytes =
+        16 * 1024;
+
+    private static readonly JsonSerializerOptions
+        PortraitJsonOptions =
+            new(JsonSerializerDefaults.Web);
+
+    private readonly SemaphoreSlim portraitGate =
+        new(1, 1);
+
+    private string PortraitMetadataPath()
+    {
+        EnsureNoReparsePoints(privateRoot);
+
+        var path = Path.Combine(
+            privateRoot,
+            "owner-portrait.json");
+
+        EnsureNoReparsePoints(path);
+
+        return path;
+    }
+
+    private string PublishedPortraitPath()
+    {
+        var path = FullPath(
+            OwnerPortraitSpec.RelativePath);
+
+        EnsureNoReparsePoints(path);
+
+        return path;
+    }
+
+    private async Task<OwnerPortraitMetadataEnvelope?>
+        ReadPortraitEnvelopeAsync(
+            CancellationToken ct)
+    {
+        var path = PortraitMetadataPath();
+
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            if (stream.Length <= 0 ||
+                stream.Length > MaxPortraitMetadataBytes)
+            {
+                throw new InvalidDataException(
+                    "Invalid portrait metadata size.");
+            }
+
+            var bytes = new byte[(int)stream.Length];
+
+            await stream.ReadExactlyAsync(
+                bytes.AsMemory(), ct);
+
+            var envelope =
+                JsonSerializer.Deserialize<
+                    OwnerPortraitMetadataEnvelope>(
+                        bytes,
+                        PortraitJsonOptions);
+
+            if (envelope is null ||
+                envelope.Current is null ||
+                !envelope.Current.IsValid() ||
+                (envelope.Previous is not null &&
+                 !envelope.Previous.IsValid()))
+            {
+                throw new InvalidDataException(
+                    "Invalid portrait metadata.");
+            }
+
+            return envelope;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (
+            ex is JsonException or InvalidDataException)
+        {
+            logger.LogWarning(
+                "Invalid private portrait metadata: {Error}",
+                ex.GetType().Name);
+
+            return null;
+        }
+    }
+
+    private async Task<OwnerPortraitMetadata?>
+        ResolvePortraitMetadataAsync(
+            CancellationToken ct)
+    {
+        var envelope =
+            await ReadPortraitEnvelopeAsync(ct);
+
+        if (envelope is null)
+            return null;
+
+        var path = PublishedPortraitPath();
+
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            if (stream.Length <= 0 ||
+                stream.Length >
+                    OwnerPortraitSpec.MaxUploadBytes)
+            {
+                return null;
+            }
+
+            var hash = Convert.ToHexString(
+                await SHA256.HashDataAsync(
+                    stream, ct));
+
+            // Current state normally matches the
+            // published image. Previous state allows
+            // recovery from interrupted publication.
+            foreach (var candidate in new[]
+            {
+                envelope.Current,
+                envelope.Previous
+            })
+            {
+                if (candidate is null)
+                    continue;
+
+                if (!string.Equals(
+                    hash,
+                    candidate.PublishedSha256,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!File.Exists(
+                    SourcePath(candidate.SourceImageId)))
+                {
+                    continue;
+                }
+
+                return candidate;
+            }
+
+            logger.LogWarning(
+                "Published portrait does not match retained metadata");
+
+            return null;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<OwnerPortraitMetadata?>
+        ReadOwnerPortraitMetadataAsync(
+            CancellationToken ct)
+    {
+        await portraitGate.WaitAsync(ct);
+
+        try
+        {
+            return await ResolvePortraitMetadataAsync(ct);
+        }
+        finally
+        {
+            portraitGate.Release();
+        }
+    }
+
+    public async Task<OwnerPortraitMetadata>
+        SaveCroppedOwnerPortraitAsync(
+            byte[] image,
+            Guid sourceImageId,
+            ImageCrop crop,
+            CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(crop);
+
+        if (image.Length == 0 ||
+            image.Length >
+                OwnerPortraitSpec.MaxUploadBytes ||
+            !crop.IsValid() ||
+            sourceImageId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Invalid cropped portrait.");
+        }
+
+        await portraitGate.WaitAsync(ct);
+
+        try
+        {
+            if (!File.Exists(
+                SourcePath(sourceImageId)))
+            {
+                throw new FileNotFoundException(
+                    "Retained portrait source is missing.");
+            }
+
+            var previous =
+                await ResolvePortraitMetadataAsync(ct);
+
+            var metadata = new OwnerPortraitMetadata(
+                sourceImageId,
+                crop,
+                Guid.NewGuid(),
+                Convert.ToHexString(
+                    SHA256.HashData(image)));
+
+            var envelope =
+                new OwnerPortraitMetadataEnvelope(
+                    metadata,
+                    previous);
+
+            var bytes =
+                JsonSerializer.SerializeToUtf8Bytes(
+                    envelope,
+                    PortraitJsonOptions);
+
+            if (bytes.Length > MaxPortraitMetadataBytes)
+            {
+                throw new InvalidDataException(
+                    "Portrait metadata is too large.");
+            }
+
+            var metadataPath = PortraitMetadataPath();
+
+            var temporary = Path.Combine(
+                privateRoot,
+                Guid.NewGuid().ToString("N") +
+                    ".tmp");
+
+            try
+            {
+                // Commit recovery metadata before
+                // publishing the new public image.
+                await WriteNewAsync(
+                    temporary, bytes, ct);
+
+                ct.ThrowIfCancellationRequested();
+
+                File.Move(
+                    temporary,
+                    metadataPath,
+                    overwrite: true);
+
+                // Reuses existing atomic public image
+                // replacement logic.
+                await SaveOwnerPortraitAsync(
+                    image, ct);
+
+                return metadata;
+            }
+            finally
+            {
+                DeleteQuietly(temporary);
+            }
+        }
+        finally
+        {
+            portraitGate.Release();
+        }
     }
 
     public async Task SaveOwnerPortraitAsync(

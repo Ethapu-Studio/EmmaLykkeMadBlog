@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using System.Text;
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Infrastructure;
@@ -131,8 +131,26 @@ public class AuthService(
         var principal = await signIn.CreateUserPrincipalAsync(user);
         logger.LogInformation("Login succeeded for user {UserId} from {ClientIp}", user.Id, clientIp);
 
-        if (await users.IsInRoleAsync(user, AppRoles.Admin))
-            await emails.SendAdminLoginNoticeAsync(user, clientIp, time.GetUtcNow());
+        // Optional notification only. Authentication
+        // does not depend on successful email delivery.
+        if (options.Value.SendAdminLoginNotifications &&
+            await users.IsInRoleAsync(user, AppRoles.Admin))
+        {
+            try
+            {
+                await emails.SendAdminLoginNoticeAsync(
+                    user,
+                    clientIp,
+                    time.GetUtcNow());
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    "Administrator login notification failed: {Error}",
+                    ex.GetType().Name);
+            }
+        }
+
 
         return principal;
     }

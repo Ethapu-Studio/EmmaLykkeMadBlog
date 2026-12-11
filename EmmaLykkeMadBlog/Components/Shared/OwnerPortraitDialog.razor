@@ -24,8 +24,24 @@
 
             <AntiforgeryToken />
 
+            <input type="hidden"
+                   name="centerX"
+                   data-portrait-center-x />
+
+            <input type="hidden"
+                   name="centerY"
+                   data-portrait-center-y />
+
+            <input type="hidden"
+                   name="zoom"
+                   data-portrait-crop-zoom />
+
+            <input type="hidden"
+                   name="revision"
+                   data-portrait-revision />
+
             <div class="auth-field">
-                <label for="portrait-source">Vælg billede</label>
+                <label for="portrait-source">Vælg nyt billede</label>
                 <input id="portrait-source"
                        type="file"
                        accept="image/jpeg,image/png,image/webp"

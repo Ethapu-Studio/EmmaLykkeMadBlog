@@ -447,27 +447,38 @@
 
         initialized.add(dialog);
 
-        const form = dialog.querySelector('[data-portrait-form]');
-        const picker = dialog.querySelector('[data-portrait-source]');
-        const output = dialog.querySelector('[data-portrait-output]');
-        const canvas = dialog.querySelector('[data-portrait-canvas]');
-        const controls = dialog.querySelector('[data-portrait-controls]');
-        const zoomInput = dialog.querySelector('[data-portrait-zoom]');
-        const save = dialog.querySelector('[data-portrait-save]');
-        const reset = dialog.querySelector('[data-portrait-reset]');
-        const error = dialog.querySelector('[data-portrait-error]');
+        const get = selector =>
+            dialog.querySelector(selector);
 
+        const form = get('[data-portrait-form]');
+        const picker = get('[data-portrait-source]');
+        const output = get('[data-portrait-output]');
+        const canvas = get('[data-portrait-canvas]');
+        const controls = get('[data-portrait-controls]');
+        const zoomInput = get('[data-portrait-zoom]');
+        const save = get('[data-portrait-save]');
+        const reset = get('[data-portrait-reset]');
+        const error = get('[data-portrait-error]');
+
+        const centerX = get('[data-portrait-center-x]');
+        const centerY = get('[data-portrait-center-y]');
+        const cropZoom = get('[data-portrait-crop-zoom]');
+        const revisionInput = get('[data-portrait-revision]');
 
         let image = null;
+        let originalFile = null;
+        let revision = null;
         let objectUrl = null;
         let generation = 0;
         let saving = false;
+        let loading = false;
+        let sourceRequest = null;
 
         const cropper = createImageCropper(
             canvas,
             zoomInput,
             reset,
-            () => saving
+            () => saving || loading
         );
 
         function message(text = '') {
@@ -476,150 +487,454 @@
         }
 
         function releaseImage() {
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            cropper.clear();
+
+            if (objectUrl)
+                URL.revokeObjectURL(objectUrl);
 
             objectUrl = null;
             image = null;
-            cropper.clear();
+            originalFile = null;
+            revision = null;
+
+            output.value = '';
+
+            centerX.value = '';
+            centerY.value = '';
+            cropZoom.value = '';
+            revisionInput.value = '';
         }
 
-        picker.addEventListener('change', async () => {
-            const current = ++generation;
+        function beginLoad() {
+            generation++;
+
+            sourceRequest?.abort();
+            sourceRequest = null;
 
             releaseImage();
+
+            loading = true;
             controls.hidden = true;
             save.disabled = true;
+
             message();
 
-            const file = picker.files[0];
+            return generation;
+        }
 
-            if (!file) return;
+        function isCurrent(current) {
+            return current === generation &&
+                dialog.open &&
+                dialog.isConnected;
+        }
 
-            if (file.size > Number(dialog.dataset.maxBytes)) {
-                message('Billedfilen er for stor.');
-                return;
-            }
+        function validCrop(crop) {
+            return crop &&
+                Number.isFinite(crop.centerX) &&
+                Number.isFinite(crop.centerY) &&
+                Number.isFinite(crop.zoom) &&
+                crop.centerX >= 0 &&
+                crop.centerX <= 1 &&
+                crop.centerY >= 0 &&
+                crop.centerY <= 1 &&
+                crop.zoom >= 1 &&
+                crop.zoom <= 4;
+        }
 
-            const url = URL.createObjectURL(file);
-            const candidate = new Image();
+        async function displayImage(
+            source,
+            initialCrop,
+            current
+        ) {
+            if (!isCurrent(current)) return false;
 
-            candidate.src = url;
+            const url = URL.createObjectURL(source);
+
+            let retained = false;
 
             try {
+                const candidate = new Image();
+
+                candidate.src = url;
+
                 await candidate.decode();
 
-                if (current !== generation || !dialog.open) {
-                    URL.revokeObjectURL(url);
-                    return;
-                }
+                if (!isCurrent(current))
+                    return false;
 
-                if (!candidate.naturalWidth ||
-                    !candidate.naturalHeight ||
-                    candidate.naturalWidth * candidate.naturalHeight >
-                        Number(dialog.dataset.maxPixels)) {
+                const pixels =
+                    candidate.naturalWidth *
+                    candidate.naturalHeight;
 
-                    URL.revokeObjectURL(url);
-                    message('Billedet har en for stor opløsning.');
-                    return;
+                if (!pixels ||
+                    pixels > Number(dialog.dataset.maxPixels)) {
+                    message(
+                        'Billedet har en for stor opløsning.'
+                    );
+
+                    return false;
                 }
 
                 image = candidate;
                 objectUrl = url;
 
                 controls.hidden = false;
-                cropper.setImage(candidate);
+
+                cropper.setImage(
+                    candidate,
+                    initialCrop
+                );
+
+                retained = true;
                 save.disabled = false;
+
+                return true;
+            }
+            finally {
+                if (!retained)
+                    URL.revokeObjectURL(url);
+            }
+        }
+
+        // Load the full retained photograph when the
+        // existing profile picture dialog opens.
+        async function loadRetainedPortrait() {
+            const current = beginLoad();
+
+            const request = new AbortController();
+
+            sourceRequest = request;
+
+            const timeout = setTimeout(
+                () => request.abort(),
+                65000
+            );
+
+            message('Henter profilbillede...');
+
+            try {
+                const response = await fetch(
+                    '/admin/profilbillede/kilde',
+                    {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        redirect: 'error',
+                        signal: request.signal
+                    }
+                );
+
+                if (!isCurrent(current)) return;
+
+                if (response.status === 404) {
+                    message(
+                        'Vælg det oprindelige billede eller et nyt billede for at kunne beskære det.'
+                    );
+
+                    return;
+                }
+
+                if (!response.ok)
+                    throw new Error('Source unavailable');
+
+                const type =
+                    response.headers.get('Content-Type') || '';
+
+                if (type.split(';')[0].trim() !== 'image/webp')
+                    throw new Error('Invalid source type');
+
+                const headers = [
+                    'X-Crop-Center-X',
+                    'X-Crop-Center-Y',
+                    'X-Crop-Zoom'
+                ].map(name =>
+                    response.headers.get(name));
+
+                if (headers.some(value =>
+                    value === null || !value.trim())) {
+                    throw new Error('Missing crop metadata');
+                }
+
+                const savedCrop = {
+                    centerX: Number(headers[0]),
+                    centerY: Number(headers[1]),
+                    zoom: Number(headers[2])
+                };
+
+                const savedRevision =
+                    response.headers.get(
+                        'X-Portrait-Revision'
+                    );
+
+                if (!validCrop(savedCrop) ||
+                    !savedRevision ||
+                    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedRevision) ||
+                    savedRevision ===
+                        '00000000-0000-0000-0000-000000000000') {
+                    throw new Error('Invalid portrait metadata');
+                }
+
+                const maxBytes =
+                    200 * 1024 * 1024;
+
+                const length =
+                    response.headers.get('Content-Length');
+
+                if (length !== null &&
+                    (!Number.isSafeInteger(Number(length)) ||
+                     Number(length) <= 0 ||
+                     Number(length) > maxBytes)) {
+                    throw new Error('Invalid source size');
+                }
+
+                const source = await response.blob();
+
+                if (!isCurrent(current)) return;
+
+                if (!source.size ||
+                    source.size > maxBytes ||
+                    (length !== null &&
+                     source.size !== Number(length))) {
+                    throw new Error('Invalid source size');
+                }
+
+                const displayed =
+                    await displayImage(
+                        source,
+                        savedCrop,
+                        current
+                    );
+
+                if (!displayed ||
+                    !isCurrent(current))
+                    return;
+
+                revision = savedRevision;
+
+                message();
             }
             catch {
-                URL.revokeObjectURL(url);
+                if (isCurrent(current)) {
+                    releaseImage();
 
-                if (current === generation) {
-                    message('Billedet kunne ikke åbnes. Vælg JPEG, PNG eller WebP.');
+                    controls.hidden = true;
+                    save.disabled = true;
+
+                    message(
+                        'Profilbilledet kunne ikke hentes. Prøv igen, eller vælg et nyt billede.'
+                    );
                 }
+            }
+            finally {
+                clearTimeout(timeout);
+
+                if (sourceRequest === request)
+                    sourceRequest = null;
+
+                if (isCurrent(current))
+                    loading = false;
+            }
+        }
+
+        // Selecting a new photograph cancels any
+        // outstanding source retrieval.
+        picker.addEventListener('change', async () => {
+            if (saving) return;
+
+            const file = picker.files[0];
+
+            if (!file) return;
+
+            const current = beginLoad();
+
+            try {
+                if (!file.size ||
+                    file.size > Number(dialog.dataset.maxBytes)) {
+                    message(
+                        'Billedfilen er for stor eller tom.'
+                    );
+
+                    return;
+                }
+
+                const displayed =
+                    await displayImage(
+                        file,
+                        null,
+                        current
+                    );
+
+                if (!displayed ||
+                    !isCurrent(current))
+                    return;
+
+                originalFile = file;
+
+                message();
+            }
+            catch {
+                if (isCurrent(current)) {
+                    releaseImage();
+
+                    controls.hidden = true;
+                    save.disabled = true;
+
+                    message(
+                        'Billedet kunne ikke åbnes. Vælg JPEG, PNG eller WebP.'
+                    );
+                }
+            }
+            finally {
+                if (isCurrent(current))
+                    loading = false;
             }
         });
 
-        form.addEventListener('submit', async event => {
+        form.addEventListener('submit', event => {
             event.preventDefault();
 
-            if (!image || saving) return;
+            if (!image || saving || loading)
+                return;
+
+            if (!originalFile && !revision)
+                return;
+
+            cropper.stopDrag();
+
+            const crop = cropper.getCrop();
+
+            if (!validCrop(crop)) {
+                message('Beskæringen er ugyldig.');
+                return;
+            }
 
             saving = true;
-            cropper.stopDrag();
 
             save.disabled = true;
             picker.disabled = true;
             zoomInput.disabled = true;
             reset.disabled = true;
+
             save.textContent = 'Gemmer...';
 
             message();
 
             try {
-                cropper.draw();
+                centerX.value = String(crop.centerX);
+                centerY.value = String(crop.centerY);
+                cropZoom.value = String(crop.zoom);
 
-                // Send only the finished crop, not the original file.
-                const blob = await new Promise(resolve => {
-                    canvas.toBlob(resolve, 'image/jpeg', 0.94);
-                });
+                if (originalFile) {
+                    // Upload the complete photograph,
+                    // not the already cropped canvas.
+                    form.action =
+                        '/admin/profilbillede';
 
-                if (!blob) throw new Error('Encoding failed');
+                    form.enctype =
+                        'multipart/form-data';
 
-                const files = new DataTransfer();
+                    revisionInput.value = '';
 
-                files.items.add(new File(
-                    [blob],
-                    'profilbillede.jpg',
-                    { type: 'image/jpeg' }
-                ));
+                    const files = new DataTransfer();
 
-                output.files = files.files;
+                    files.items.add(originalFile);
 
-                // Standard POST including the antiforgery token.
+                    output.disabled = false;
+                    output.files = files.files;
+                }
+                else {
+                    // Only coordinates and revision
+                    // are submitted when recropping.
+                    form.action =
+                        '/admin/profilbillede/beskaer';
+
+                    form.enctype =
+                        'application/x-www-form-urlencoded';
+
+                    revisionInput.value = revision;
+
+                    output.value = '';
+                    output.disabled = true;
+                }
+
+                // Preserve the existing antiforgery
+                // token and normal POST workflow.
                 HTMLFormElement.prototype.submit.call(form);
             }
             catch {
                 saving = false;
+
                 save.disabled = false;
                 picker.disabled = false;
                 zoomInput.disabled = false;
                 reset.disabled = false;
+                output.disabled = false;
+
                 save.textContent = 'Gem billede';
 
-                message('Billedet kunne ikke gemmes. Prøv igen.');
+                message(
+                    'Billedet kunne ikke gemmes. Prøv igen.'
+                );
             }
         });
 
         dialog.querySelectorAll('[data-portrait-close]')
             .forEach(button => {
                 button.addEventListener('click', () => {
-                    if (!saving) dialog.close();
+                    if (!saving)
+                        dialog.close();
                 });
             });
 
         dialog.addEventListener('cancel', event => {
-            if (saving) event.preventDefault();
+            if (saving)
+                event.preventDefault();
         });
 
         dialog.addEventListener('close', () => {
+            if (dialog.open) return;
+
             generation++;
+
+            sourceRequest?.abort();
+            sourceRequest = null;
 
             releaseImage();
 
             form.reset();
+
+            form.action =
+                '/admin/profilbillede';
+
+            form.enctype =
+                'multipart/form-data';
+
             output.value = '';
+            output.disabled = false;
+
             controls.hidden = true;
 
             saving = false;
+            loading = false;
+
             save.disabled = true;
             picker.disabled = false;
             zoomInput.disabled = false;
             reset.disabled = false;
+
             save.textContent = 'Gem billede';
 
             message();
         });
+
+        dialog.addEventListener(
+            'emma:portrait-open',
+            () => {
+                void loadRetainedPortrait();
+            }
+        );
     }
+
 
     document.addEventListener('click', event => {
         const opener = event.target.closest('[data-portrait-open]');
@@ -641,6 +956,12 @@
             account.open = false;
         }
 
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) {
+            dialog.showModal();
+
+            dialog.dispatchEvent(
+                new Event('emma:portrait-open')
+            );
+        }
     });
 })();

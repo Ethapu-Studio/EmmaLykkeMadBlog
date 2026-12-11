@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using Microsoft.Extensions.Options;
 using System.Net;
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Infrastructure.Models;
@@ -10,8 +10,7 @@ namespace EmmaLykkeMadBlog.Services;
 // Everything a user typed (like the name) is HTML-encoded before it goes into a mail.
 public class AccountEmailService(
     IEmailSender sender,
-    IHostEnvironment env,
-    ILogger<AccountEmailService> logger) : IAccountEmailService
+    IOptions<AuthOptions> options) : IAccountEmailService
 {
     public Task SendConfirmationAsync(AppUser user, string link) =>
         Send(user,
@@ -36,36 +35,60 @@ public class AccountEmailService(
             subject: "Du har allerede en konto",
             heading: "Du har allerede en konto",
             intro: "Der blev forsøgt oprettet en konto med din e-mail, men du har allerede en. Du kan logge ind på siden, eller bruge Glemt adgangskode, hvis du ikke kan huske den.",
-            buttonText: null,
-            link: null,
+            buttonText: "Log ind",
+            link: options.Value.FrontendBaseUrl.TrimEnd('/') + "/?auth=required",
             footnote: "Hvis det ikke var dig, kan du bare ignorere denne mail.");
 
-    public Task SendAdminLoginNoticeAsync(AppUser user, string clientIp, DateTimeOffset when) =>
-        Send(user,
-            subject: "Ny login på administratorkontoen",
-            heading: "Ny login",
-            intro: $"Der blev logget ind på administratorkontoen {when.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC fra IP-adressen {clientIp}.",
-            buttonText: null,
-            link: null,
-            footnote: "Hvis det ikke var dig, skal du nulstille adgangskoden med det samme.");
+    public Task SendAdminLoginNoticeAsync(
+        AppUser user,
+        string clientIp,
+        DateTimeOffset when)
+    {
+        if (!options.Value.SendAdminLoginNotifications)
+            return Task.CompletedTask;
+
+        var timestamp = when.ToUniversalTime().ToString(
+            "dd-MM-yyyy HH:mm:ss 'UTC'",
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        return Send(
+            user,
+            subject: "Administratorlogin hos Emma Lykke",
+            heading: "Nyt administratorlogin",
+            intro: $"Der er logget ind på din administratorkonto. Tidspunkt: {timestamp}. IP-adresse: {clientIp}.",
+            buttonText: "Gå til hjemmesiden",
+            link: options.Value.FrontendBaseUrl.TrimEnd('/') + "/",
+            footnote: "Hvis det ikke var dig, bør du straks ændre din adgangskode og kontakte den tekniske administrator.");
+    }
 
     private Task Send(AppUser user, string subject, string heading, string intro,
         string? buttonText, string? link, string footnote)
     {
-        // Development convenience only: lets you test the flow without a working mail server.
-        if (env.IsDevelopment() && link is not null)
-            logger.LogWarning("DEV ONLY link for '{Subject}': {Link}", subject, link);
 
         var name = WebUtility.HtmlEncode(user.DisplayName);
 
         var button = buttonText is null || link is null
             ? string.Empty
-            : $"""<p style="margin:24px 0;"><a href="{WebUtility.HtmlEncode(link)}" style="display:inline-block;padding:14px 28px;background:#2f4a3a;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;border-radius:4px;">{WebUtility.HtmlEncode(buttonText)}</a></p>""";
+            : $"""<p style="margin:24px 0;"><a href="{WebUtility.HtmlEncode(link)}" style="display:inline-block;padding:14px 28px;background:#2d170e;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;border-radius:4px;">{WebUtility.HtmlEncode(buttonText)}</a></p>""";
+
+        var fallback = link is null
+            ? string.Empty
+            : $"""
+                <p style="margin:16px 0 8px;font-size:13px;line-height:1.5;color:#6b6a63;">
+                    Hvis knappen ikke virker, kan du bruge dette link:
+                </p>
+                <p style="margin:0 0 16px;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:break-all;">
+                    <a href="{WebUtility.HtmlEncode(link)}" style="color:#2d170e;">
+                        {WebUtility.HtmlEncode(link)}
+                    </a>
+                </p>
+                """;
 
         var body = $"""
             <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Hej {name},</p>
             <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{WebUtility.HtmlEncode(intro)}</p>
             {button}
+            {fallback}
             """;
 
         var html = Layout(WebUtility.HtmlEncode(heading), body, WebUtility.HtmlEncode(footnote));
@@ -84,11 +107,11 @@ public class AccountEmailService(
             <tr><td align="center">
               <table width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e3ddd1;border-radius:4px;">
                 <tr><td style="padding:32px 36px 8px;">
-                  <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:26px;color:#2f4a3a;">Emma Lykke</p>
+                  <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:26px;color:#2d170e;">Emma Lykke</p>
                   <p style="margin:4px 0 0;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#6b6a63;">Aut. klinisk diætist</p>
                 </td></tr>
                 <tr><td style="padding:24px 36px 8px;">
-                  <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:normal;color:#2f4a3a;">{heading}</h1>
+                  <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:normal;color:#2d170e;">{heading}</h1>
                   {bodyHtml}
                 </td></tr>
                 <tr><td style="padding:8px 36px 32px;">

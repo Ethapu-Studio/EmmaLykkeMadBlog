@@ -1,3 +1,6 @@
+using EmmaLykkeMadBlog.DTOs;
+using EmmaLykkeMadBlog.Utility.Models;
+
 namespace EmmaLykkeMadBlog.Services.Interfaces;
 
 public interface IMediaStorage
@@ -19,4 +22,15 @@ public interface IMediaStorage
 
     Task SaveOwnerPortraitAsync(
         byte[] image, CancellationToken ct);
+
+    Task<OwnerPortraitMetadata?>
+        ReadOwnerPortraitMetadataAsync(
+            CancellationToken ct);
+
+    Task<OwnerPortraitMetadata>
+        SaveCroppedOwnerPortraitAsync(
+            byte[] image,
+            Guid sourceImageId,
+            ImageCrop crop,
+            CancellationToken ct);
 }

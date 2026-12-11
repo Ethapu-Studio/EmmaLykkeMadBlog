@@ -129,7 +129,12 @@ if (!string.IsNullOrWhiteSpace(keyPath))
 }
 
 // Account services
-builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
+builder.Services.AddOptions<AuthOptions>()
+    .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
+    .Validate(
+        options => options.HasValidFrontendBaseUrl(),
+        "Auth:FrontendBaseUrl must be https://emmalykke.dk")
+    .ValidateOnStart();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IWebsiteSettingsRepository, WebsiteSettingsRepository>();
 builder.Services.AddScoped<IWebsiteSettingsService, WebsiteSettingsService>();
