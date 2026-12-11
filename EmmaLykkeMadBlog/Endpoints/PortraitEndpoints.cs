@@ -63,35 +63,21 @@ public static class PortraitEndpoints
         await using var stream =
             image.OpenReadStream();
 
-        ApiStatus status;
+        var crop = ParseCrop(
+            centerX, centerY, zoom);
 
-        // Preserve the existing upload workflow until
-        // the new frontend cropper has been activated.
-        if (centerX is null &&
-            centerY is null &&
-            zoom is null)
+        if (crop is null)
         {
-            status = await api.UploadAsync(
-                token, stream, ct);
+            return Results.LocalRedirect(
+                "/?profilbillede=ugyldigt");
         }
-        else
-        {
-            var crop = ParseCrop(
-                centerX, centerY, zoom);
 
-            if (crop is null)
-            {
-                return Results.LocalRedirect(
-                    "/?profilbillede=ugyldigt");
-            }
-
-            status =
-                await api.UploadCroppedAsync(
-                    token,
-                    stream,
-                    crop,
-                    ct);
-        }
+        var status =
+            await api.UploadCroppedAsync(
+                token,
+                stream,
+                crop,
+                ct);
 
         return RedirectForStatus(status);
     }

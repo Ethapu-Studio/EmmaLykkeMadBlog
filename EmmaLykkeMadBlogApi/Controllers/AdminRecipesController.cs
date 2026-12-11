@@ -77,19 +77,6 @@ public class AdminRecipesController(IAdminRecipeService recipes, IRecipeImageSer
     }
 
     
-    [HttpPost("{slug}/images")]
-    [RequestSizeLimit(RecipeImageSpec.MaxUploadBytes)]
-    public async Task<ActionResult<RecipeGalleryResponse>> AppendImage(
-        string slug, [FromQuery] string? alt,
-        [FromQuery] string? version, CancellationToken ct)
-    {
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId))
-            return Unauthorized();
-
-        return GalleryResult(await images.AppendAsync(
-            adminId, slug, alt, version, Request.Body, ct));
-    }
-
     [HttpPut("{slug}/images")]
     [RequestSizeLimit(JsonBodyLimit)]
     public async Task<ActionResult<RecipeGalleryResponse>> UpdateGallery(

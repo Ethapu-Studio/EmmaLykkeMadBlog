@@ -25,6 +25,8 @@ public static class AdminRecipeErrorTexts
                 "too_many_images" => "Du kan højst tilføje 10 billeder.",
                 "invalid_gallery" => "Kontrollér billederne og deres beskrivelser. Vælg eventuelle nye billeder igen.",
                 "gallery_changed" => "Billederne er blevet ændret. Genindlæs siden.",
+                "invalid_crop" => "Beskæringen er ugyldig. Beskær billedet igen.",
+                "source_unavailable" => "Det oprindelige billede er ikke længere tilgængeligt. Tilføj originalbilledet igen.",
                 "gallery_capacity" => "Gem fjernelsen af gamle billeder, før du tilføjer nye billeder.",
                 "unavailable" => "Billedet kunne ikke gemmes lige nu. Prøv igen om lidt.",
                 _ => "Billedet kunne ikke bruges."

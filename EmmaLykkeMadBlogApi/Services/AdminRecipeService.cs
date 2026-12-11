@@ -337,11 +337,27 @@ public class AdminRecipeService(
         var paths = recipe.Images.Select(i => i.ImagePath).ToHashSet();
         if (recipe.ImagePath is not null) paths.Add(recipe.ImagePath);
 
+        // Capture retained source references before
+        // the recipe and its gallery rows are deleted.
+        var sourceIds = recipe.Images
+            .Where(i =>
+                i.SourceImageId.HasValue &&
+                i.SourceImageId.Value != Guid.Empty)
+            .Select(i => i.SourceImageId!.Value)
+            .ToHashSet();
+
         var deleted = await recipes.DeleteBySlugAsync(slug, ct) > 0;
         if (deleted)
         {
-            foreach (var path in paths) media.DeleteRecipeImage(path);
+            // Invalidate cached recipe data immediately
+            // after the successful database deletion.
             Forget(slug);
+
+            foreach (var path in paths)
+                media.DeleteRecipeImage(path);
+
+            foreach (var sourceId in sourceIds)
+                media.DeleteSourceImage(sourceId);
             logger.LogInformation("Admin {UserId} deleted recipe {Slug}", adminId, slug);
         }
 

@@ -130,7 +130,30 @@ public class FileMediaStorage : IMediaStorage
 
     public void DeleteSourceImage(Guid sourceId)
     {
-        DeleteQuietly(SourcePath(sourceId));
+        if (sourceId == Guid.Empty)
+        {
+            logger.LogWarning(
+                "Refused to delete an invalid source image identifier");
+
+            return;
+        }
+
+        try
+        {
+            DeleteQuietly(SourcePath(sourceId));
+        }
+        catch (Exception ex) when (
+            ex is IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException)
+        {
+            // Path validation remains mandatory.
+            // A cleanup failure must not undo the
+            // result of an already committed operation.
+            logger.LogWarning(
+                "Could not safely delete a private source image: {Error}",
+                ex.GetType().Name);
+        }
     }
 
     private string SourcePath(Guid sourceId)
@@ -438,6 +461,11 @@ public class FileMediaStorage : IMediaStorage
                     "Retained portrait source is missing.");
             }
 
+            // Capture both recovery states before changing
+            // the stored portrait metadata.
+            var oldEnvelope =
+                await ReadPortraitEnvelopeAsync(ct);
+
             var previous =
                 await ResolvePortraitMetadataAsync(ct);
 
@@ -490,6 +518,12 @@ public class FileMediaStorage : IMediaStorage
                 await SaveOwnerPortraitAsync(
                     image, ct);
 
+                // Publication succeeded. Complete metadata
+                // finalization before removing obsolete sources.
+                await FinalizePortraitPublicationAsync(
+                    metadata,
+                    oldEnvelope);
+
                 return metadata;
             }
             finally
@@ -500,6 +534,126 @@ public class FileMediaStorage : IMediaStorage
         finally
         {
             portraitGate.Release();
+        }
+    }
+
+    // Called only while portraitGate is held and the
+    // new public photograph has been published successfully.
+    private async Task FinalizePortraitPublicationAsync(
+        OwnerPortraitMetadata metadata,
+        OwnerPortraitMetadataEnvelope? oldEnvelope)
+    {
+        string? temporary = null;
+
+        try
+        {
+            // The public image is committed already.
+            // Finish metadata finalization independently
+            // of browser disconnection.
+            using var timeout =
+                new CancellationTokenSource(
+                    TimeSpan.FromSeconds(15));
+
+            var ct = timeout.Token;
+
+            // Confirm that publication really matches
+            // the newly generated metadata.
+            var published =
+                await ResolvePortraitMetadataAsync(ct);
+
+            if (published is null ||
+                published.Revision != metadata.Revision ||
+                published.SourceImageId !=
+                    metadata.SourceImageId)
+            {
+                logger.LogWarning(
+                    "Portrait cleanup skipped because publication could not be verified");
+
+                return;
+            }
+
+            // Remove the previous recovery reference
+            // only after successful publication.
+            var finalized =
+                new OwnerPortraitMetadataEnvelope(
+                    metadata,
+                    null);
+
+            var bytes =
+                JsonSerializer.SerializeToUtf8Bytes(
+                    finalized,
+                    PortraitJsonOptions);
+
+            if (bytes.Length > MaxPortraitMetadataBytes)
+            {
+                throw new InvalidDataException(
+                    "Portrait metadata is too large.");
+            }
+
+            var destination =
+                PortraitMetadataPath();
+
+            temporary = Path.Combine(
+                privateRoot,
+                Guid.NewGuid().ToString("N") +
+                    ".tmp");
+
+            await WriteNewAsync(
+                temporary,
+                bytes,
+                ct);
+
+            ct.ThrowIfCancellationRequested();
+
+            File.Move(
+                temporary,
+                destination,
+                overwrite: true);
+
+            // Metadata now references only the current
+            // source. Previous sources can be removed.
+            var obsolete = new HashSet<Guid>();
+
+            if (oldEnvelope is not null)
+            {
+                obsolete.Add(
+                    oldEnvelope.Current.SourceImageId);
+
+                if (oldEnvelope.Previous is not null)
+                {
+                    obsolete.Add(
+                        oldEnvelope.Previous.SourceImageId);
+                }
+            }
+
+            // Never remove the source used by the
+            // current photograph, including during recrop.
+            obsolete.Remove(metadata.SourceImageId);
+            obsolete.Remove(Guid.Empty);
+
+            foreach (var sourceId in obsolete)
+            {
+                DeleteSourceImage(sourceId);
+            }
+        }
+        catch (Exception ex) when (
+            ex is IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException or
+            JsonException or
+            OperationCanceledException)
+        {
+            // Keep any obsolete files when finalization
+            // cannot be completed. Reconciliation can
+            // inspect them later.
+            logger.LogWarning(
+                "Portrait cleanup could not be completed: {Error}",
+                ex.GetType().Name);
+        }
+        finally
+        {
+            if (temporary is not null)
+                DeleteQuietly(temporary);
         }
     }
 
@@ -541,8 +695,28 @@ public class FileMediaStorage : IMediaStorage
             return;
         }
 
-        DeleteQuietly(FullPath(relativePath));
-        DeleteQuietly(FullPath(RecipeImageSpec.ThumbPath(relativePath)));
+        try
+        {
+            var main = FullPath(relativePath);
+
+            var thumb = FullPath(
+                RecipeImageSpec.ThumbPath(relativePath));
+
+            EnsureNoReparsePoints(main);
+            EnsureNoReparsePoints(thumb);
+
+            DeleteQuietly(main);
+            DeleteQuietly(thumb);
+        }
+        catch (Exception ex) when (
+            ex is IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException)
+        {
+            logger.LogWarning(
+                "Could not safely delete recipe images: {Error}",
+                ex.GetType().Name);
+        }
     }
 
     // CreateNew: an existing file is never overwritten.

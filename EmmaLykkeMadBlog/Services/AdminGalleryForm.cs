@@ -61,9 +61,10 @@ public sealed class AdminGalleryForm
                     item.ImageAlt.Any(char.IsControl))
                     throw new JsonException();
 
-                // Treat the crop coordinates as untrusted
-                // browser input.
-                if (item.Crop is { } crop && !crop.IsValid())
+                // New images must include a valid crop.
+                // Existing images can remain unchanged.
+                if ((item.Id == 0 && item.Crop is null) ||
+                    (item.Crop is { } crop && !crop.IsValid()))
                 {
                     errors["Image"] = ["invalid_crop"];
                     return gallery;
@@ -105,6 +106,13 @@ public sealed class AdminGalleryForm
         IAdminRecipeApiClient api, string token, string slug,
         HttpContext? http, bool creating, CancellationToken ct)
     {
+        if (Images.Any(i =>
+            (i.Id == 0 && i.Crop is null) ||
+            (i.Crop is { } crop && !crop.IsValid())))
+        {
+            return "invalid_crop";
+        }
+
         var result = await api.GetRecipeAsync(token, slug, ct);
         if (result.Status != ApiStatus.Ok || result.Value is null)
             return "unavailable";
@@ -163,23 +171,18 @@ public sealed class AdminGalleryForm
             var file = http!.Request.Form.Files.GetFile("gallery-" + item.Key)!;
             await using var stream = file.OpenReadStream();
 
-            // Retain the full photograph when a crop
-            // has been selected in the shared cropper.
-            var uploaded = item.Crop is { } crop
-                ? await api.AppendCroppedImageAsync(
+            // Always retain the complete source photograph.
+            if (item.Crop is not { } crop)
+                return "invalid_crop";
+
+            var uploaded =
+                await api.AppendCroppedImageAsync(
                     token,
                     slug,
                     item.ImageAlt.Trim(),
                     version,
                     stream,
                     crop,
-                    ct)
-                : await api.AppendImageAsync(
-                    token,
-                    slug,
-                    item.ImageAlt.Trim(),
-                    version,
-                    stream,
                     ct);
 
             if (uploaded.Status != ApiStatus.Ok || uploaded.Value is null)

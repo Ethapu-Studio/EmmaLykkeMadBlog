@@ -18,79 +18,11 @@ public sealed class AdminPortraitController(
     ILogger<AdminPortraitController> logger)
     : ControllerBase
 {
-    // All portrait operations share this gate, including
-    // the existing upload endpoint.
+    // All portrait operations share this gate.
     // Reject overlapping requests instead of retaining
     // multiple large photographs in memory.
     private static readonly SemaphoreSlim
         PortraitOperationGate = new(1, 1);
-
-    [HttpPost]
-    [RequestSizeLimit(OwnerPortraitSpec.MaxUploadBytes)]
-    public async Task<IActionResult> Upload(
-        CancellationToken ct)
-    {
-        if (!await PortraitOperationGate.WaitAsync(0, ct))
-            return StatusCode(429);
-
-        try
-        {
-            return await UploadLegacyAsync(ct);
-        }
-        finally
-        {
-            PortraitOperationGate.Release();
-        }
-    }
-
-    private async Task<IActionResult> UploadLegacyAsync(
-        CancellationToken ct)
-    {
-        if (Request.ContentLength >
-            OwnerPortraitSpec.MaxUploadBytes)
-            return StatusCode(413);
-
-        using var buffer = new MemoryStream();
-
-        var chunk = new byte[81920];
-
-        while (true)
-        {
-            var read = await Request.Body.ReadAsync(
-                chunk.AsMemory(), ct);
-
-            if (read == 0)
-                break;
-
-            if (buffer.Length + read >
-                OwnerPortraitSpec.MaxUploadBytes)
-                return StatusCode(413);
-
-            await buffer.WriteAsync(
-                chunk.AsMemory(0, read), ct);
-        }
-
-        if (buffer.Length == 0)
-            return BadRequest(new
-            {
-                code = "invalid_image"
-            });
-
-        var portrait = await processor.ProcessPortraitAsync(
-            buffer.ToArray(), ct);
-
-        if (portrait is null)
-            return BadRequest(new
-            {
-                code = "invalid_image"
-            });
-
-        await media.SaveOwnerPortraitAsync(portrait, ct);
-
-        logger.LogInformation("Owner portrait updated");
-
-        return NoContent();
-    }
 
     [HttpPost("cropped")]
     [RequestSizeLimit(OwnerPortraitSpec.MaxUploadBytes)]
