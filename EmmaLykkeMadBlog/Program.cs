@@ -222,6 +222,7 @@ app.MapPortraitEndpoints();
 app.MapRecipeCropEndpoints();
 app.MapWebsitePaletteEndpoints();
 app.MapTaxonomyEndpoints();
+app.MapRecipeReferenceEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

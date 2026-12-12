@@ -42,6 +42,55 @@ public class AdminRecipesController(IAdminRecipeService recipes, IRecipeImageSer
     
     
     // Drafts are included: this is the admin's view of a recipe, found by its slug.
+    [HttpGet("references/search")]
+    [ResponseCache(
+        NoStore = true,
+        Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<
+        IReadOnlyList<AdminRecipeReferenceOption>>>
+        SearchReferences(
+            [FromQuery] string? search,
+            [FromQuery] string? excludeSlug,
+            [FromQuery] int[]? selectedId,
+            CancellationToken ct)
+    {
+        if (!Guid.TryParse(
+                User.FindFirstValue(
+                    ClaimTypes.NameIdentifier),
+                out _))
+        {
+            return Unauthorized();
+        }
+
+        selectedId ??= Array.Empty<int>();
+
+        if ((search?.Length ?? 0) > 200 ||
+            (excludeSlug?.Length ?? 0) > 200 ||
+            selectedId.Length >
+                RecipeReferenceRules.MaxReferences ||
+            selectedId.Any(id => id <= 0))
+        {
+            return BadRequest();
+        }
+
+        var ids = selectedId
+            .Distinct()
+            .ToArray();
+
+        Response.Headers["Cache-Control"] =
+            "private, no-store, max-age=0";
+
+        Response.Headers["X-Content-Type-Options"] =
+            "nosniff";
+
+        return Ok(
+            await recipes.SearchReferenceRecipesAsync(
+                search,
+                excludeSlug,
+                ids,
+                ct));
+    }
+
     [HttpGet("{slug}")]
     public async Task<ActionResult<AdminRecipeEditResponse>> Get(string slug, CancellationToken ct)
     {

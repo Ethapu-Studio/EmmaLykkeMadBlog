@@ -33,6 +33,99 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<AdminRecipeReferenceOption>>
+        SearchReferenceRecipesAsync(
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct)
+    {
+        var query = db.Recipe.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(excludeSlug))
+        {
+            query = query.Where(recipe =>
+                recipe.Slug != excludeSlug);
+        }
+
+        var ids = selectedIds.ToArray();
+
+        // Selected recipes are resolved independently of
+        // the search text, so saved rows can always be restored.
+        var selectedQuery = query
+            .Where(recipe => ids.Contains(recipe.Id));
+
+        var matches = query
+            .Where(recipe => !ids.Contains(recipe.Id));
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var escaped = search.Trim()
+                .Replace("\\", "\\\\")
+                .Replace("%", "\\%")
+                .Replace("_", "\\_");
+
+            var pattern = $"%{escaped}%";
+
+            matches = matches.Where(recipe =>
+                EF.Functions.ILike(
+                    recipe.Title,
+                    pattern,
+                    "\\"));
+        }
+
+        var selected = await selectedQuery
+            .OrderBy(recipe => recipe.Title)
+            .ThenBy(recipe => recipe.Id)
+            .Select(recipe =>
+                new AdminRecipeReferenceOption(
+                    recipe.Id,
+                    recipe.Slug,
+                    recipe.Title,
+                    recipe.PrepTimeMinutes +
+                        recipe.CookTimeMinutes,
+                    recipe.ImagePath,
+                    recipe.IsPublished))
+            .ToListAsync(ct);
+
+        var results = await matches
+            .OrderBy(recipe => recipe.Title)
+            .ThenBy(recipe => recipe.Id)
+            .Take(25)
+            .Select(recipe =>
+                new AdminRecipeReferenceOption(
+                    recipe.Id,
+                    recipe.Slug,
+                    recipe.Title,
+                    recipe.PrepTimeMinutes +
+                        recipe.CookTimeMinutes,
+                    recipe.ImagePath,
+                    recipe.IsPublished))
+            .ToListAsync(ct);
+
+        selected.AddRange(results);
+
+        return selected;
+    }
+
+    public async Task<IReadOnlyList<int>> GetExistingRecipeIdsAsync(
+        IReadOnlyCollection<int> recipeIds,
+        CancellationToken ct)
+    {
+        if (recipeIds.Count == 0)
+            return Array.Empty<int>();
+
+        var ids = recipeIds.ToArray();
+
+        // Draft recipes may be selected by an administrator.
+        // Publication filtering happens in the public read model.
+        return await db.Recipe
+            .AsNoTracking()
+            .Where(recipe => ids.Contains(recipe.Id))
+            .Select(recipe => recipe.Id)
+            .ToListAsync(ct);
+    }
+
     public async Task<string?> GetImagePathAsync(string slug, CancellationToken ct) =>
         await db.Recipe
             .AsNoTracking()
@@ -70,6 +163,8 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
             .Include(r => r.RecipeTags)
+            .Include(r => r.References)
+            .Include(r => r.ExternalReferences)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     // Tracked, so changes (and removed ingredients and steps) are saved by SaveChangesAsync.
@@ -80,6 +175,8 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
             .Include(r => r.RecipeTags)
+            .Include(r => r.References)
+            .Include(r => r.ExternalReferences)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     public async Task<int> DeleteBySlugAsync(string slug, CancellationToken ct)

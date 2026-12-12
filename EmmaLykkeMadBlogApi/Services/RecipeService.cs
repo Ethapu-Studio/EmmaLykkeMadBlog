@@ -53,15 +53,43 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
     public async Task<RecipeDetailResponse?> GetDetailAsync(string slug, CancellationToken ct)
     {
         var key = RecipeCacheKeys.Detail(slug);
-        if (cache.TryGetValue(key, out RecipeDetailResponse? cached) && cached is not null)
-            return cached;
 
-        var recipe = await recipes.GetPublishedBySlugAsync(slug, ct);
-        if (recipe is null) return null; // not cached, so random addresses cannot fill the cache
+        if (!cache.TryGetValue(
+                key,
+                out RecipeDetailResponse? detail) ||
+            detail is null)
+        {
+            var recipe =
+                await recipes.GetPublishedBySlugAsync(
+                    slug, ct);
 
-        var detail = ToDetail(recipe);
-        cache.Set(key, detail, DetailCacheTime);
-        return detail;
+            // Missing recipes are never cached.
+            if (recipe is null)
+                return null;
+
+            detail = ToDetail(recipe);
+
+            // Cache only the main recipe content.
+            cache.Set(key, detail, DetailCacheTime);
+        }
+
+        // Reference titles, durations, photographs and publication
+        // status are read fresh, even on a detail-cache hit.
+        var references =
+            await recipes.GetPublishedReferencesAsync(
+                slug, ct);
+
+        if (references is null)
+        {
+            cache.Remove(key);
+            return null;
+        }
+
+        // Return a new record. Never mutate the cached response.
+        return detail with
+        {
+            References = references
+        };
     }
 
     // Lists are not cached: the search text is free input, so a cache would grow without limit.

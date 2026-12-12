@@ -33,6 +33,12 @@ public class AdminRecipeService(
 
         await ValidateTagsAsync(request.TagIds, errors, ct);
 
+        await ValidateReferencesAsync(
+            request.References,
+            null,
+            errors,
+            ct);
+
         if (errors.Count > 0 || categoryId is null) return Failed(errors);
 
         var slug = await MakeUniqueSlugAsync(request.Title, ct);
@@ -248,6 +254,7 @@ public class AdminRecipeService(
         recipe.IsFavorite = r.IsFavorite;
 
         ApplyTags(recipe, r.TagIds);
+        ApplyReferences(recipe, r.References);
 
         recipe.UpdatedAt = now > recipe.UpdatedAt.AddTicks(10) ? now : recipe.UpdatedAt.AddTicks(10);
 
@@ -272,6 +279,210 @@ public class AdminRecipeService(
             StepNumber = index + 1,
             Instruction = text.Trim()
         }));
+    }
+
+    private static bool TryNormalizeReferenceUrl(
+        string? value,
+        out string normalized)
+    {
+        normalized = "";
+
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var text = value.Trim();
+
+        if (text.Length > RecipeReferenceRules.MaxUrlLength ||
+            text.Any(c => char.IsControl(c) ||
+                          char.IsWhiteSpace(c)) ||
+            text.Contains('\\'))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(
+                text,
+                UriKind.Absolute,
+                out var uri) ||
+            !uri.IsWellFormedOriginalString() ||
+            !string.Equals(
+                uri.Scheme,
+                Uri.UriSchemeHttps,
+                StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        // External links should use a website hostname.
+        // Do not accept local hostnames or raw IP addresses.
+        if (uri.HostNameType != UriHostNameType.Dns ||
+            !uri.Host.Contains('.') ||
+            uri.IsLoopback)
+        {
+            return false;
+        }
+
+        normalized = uri.AbsoluteUri;
+
+        return normalized.Length <=
+            RecipeReferenceRules.MaxUrlLength;
+    }
+
+    private async Task ValidateReferencesAsync(
+        List<AdminRecipeReferenceRequest>? requested,
+        int? currentRecipeId,
+        Dictionary<string, List<string>> errors,
+        CancellationToken ct)
+    {
+        // An omitted collection preserves existing references.
+        if (requested is null || requested.Count == 0)
+            return;
+
+        if (requested.Count >
+            RecipeReferenceRules.MaxReferences)
+        {
+            AddError(errors, "References", "too_many");
+            return;
+        }
+
+        var recipeIds = new HashSet<int>();
+
+        var externalUrls = new HashSet<string>(
+            StringComparer.Ordinal);
+
+        for (var index = 0;
+             index < requested.Count;
+             index++)
+        {
+            var item = requested[index];
+            var key = $"References[{index}]";
+
+            if (item is null)
+            {
+                AddError(errors, key, "invalid");
+                continue;
+            }
+
+            // ---------- Internal recipe ----------
+
+            if (item.RecipeId.HasValue)
+            {
+                var recipeId = item.RecipeId.Value;
+
+                if (recipeId <= 0)
+                {
+                    AddError(
+                        errors,
+                        key,
+                        "invalid_recipe");
+
+                    continue;
+                }
+
+                // Internal information must come from the
+                // referenced recipe, never from browser text.
+                if (!string.IsNullOrWhiteSpace(item.Url) ||
+                    !string.IsNullOrWhiteSpace(item.Title) ||
+                    item.DurationMinutes.HasValue)
+                {
+                    AddError(errors, key, "mixed_type");
+                    continue;
+                }
+
+                if (currentRecipeId.HasValue &&
+                    currentRecipeId.Value == recipeId)
+                {
+                    AddError(
+                        errors,
+                        key,
+                        "self_reference");
+
+                    continue;
+                }
+
+                if (!recipeIds.Add(recipeId))
+                {
+                    AddError(
+                        errors,
+                        key,
+                        "duplicate_recipe");
+                }
+
+                continue;
+            }
+
+            // ---------- External resource ----------
+
+            CheckText(
+                errors,
+                $"{key}.Title",
+                item.Title,
+                RecipeReferenceRules.MaxTitleLength,
+                required: true);
+
+            if (!TryNormalizeReferenceUrl(
+                    item.Url,
+                    out var normalizedUrl))
+            {
+                AddError(
+                    errors,
+                    $"{key}.Url",
+                    "invalid_url");
+            }
+            else if (!externalUrls.Add(normalizedUrl))
+            {
+                AddError(
+                    errors,
+                    $"{key}.Url",
+                    "duplicate_url");
+            }
+
+            if (!item.DurationMinutes.HasValue)
+            {
+                AddError(
+                    errors,
+                    $"{key}.DurationMinutes",
+                    "required");
+            }
+            else
+            {
+                CheckRange(
+                    errors,
+                    $"{key}.DurationMinutes",
+                    item.DurationMinutes.Value,
+                    RecipeReferenceRules.MinDurationMinutes,
+                    RecipeReferenceRules.MaxDurationMinutes);
+            }
+        }
+
+        if (recipeIds.Count == 0)
+            return;
+
+        // Draft recipes may be selected in administration.
+        // Public retrieval will filter out unpublished targets.
+        var existingIds =
+            await recipes.GetExistingRecipeIdsAsync(
+                recipeIds,
+                ct);
+
+        var existing = existingIds.ToHashSet();
+
+        for (var index = 0;
+             index < requested.Count;
+             index++)
+        {
+            if (requested[index]?.RecipeId is int recipeId &&
+                recipeIds.Contains(recipeId) &&
+                !existing.Contains(recipeId))
+            {
+                AddError(
+                    errors,
+                    $"References[{index}]",
+                    "not_found");
+            }
+        }
     }
 
     private static void ApplyTags(
@@ -307,6 +518,135 @@ public class AdminRecipeService(
         }
     }
 
+    private static void ApplyReferences(
+        Recipe recipe,
+        List<AdminRecipeReferenceRequest>? requested)
+    {
+        if (requested is null)
+            return;
+
+        // The entire ordered collection has already
+        // been validated before this method is called.
+
+        var internalIds = requested
+            .Where(item => item.RecipeId.HasValue)
+            .Select(item => item.RecipeId!.Value)
+            .ToHashSet();
+
+        // Remove associations only, never referenced recipes.
+        recipe.References.RemoveAll(reference =>
+            !internalIds.Contains(
+                reference.ReferencedRecipeId));
+
+        var retainedInternal =
+            recipe.References.ToDictionary(
+                reference => reference.ReferencedRecipeId);
+
+        // External references are retained by their slot.
+        // Their database IDs are not public identifiers.
+        //
+        // Reusing an existing slot avoids temporary
+        // unique-index conflicts when rows are reordered.
+
+        var externalSlots = Enumerable
+            .Range(0, requested.Count)
+            .Where(index =>
+                !requested[index].RecipeId.HasValue)
+            .ToHashSet();
+
+        recipe.ExternalReferences.RemoveAll(reference =>
+            !externalSlots.Contains(reference.SortOrder));
+
+        var retainedExternal =
+            recipe.ExternalReferences.ToDictionary(
+                reference => reference.SortOrder);
+
+        for (var index = 0;
+             index < requested.Count;
+             index++)
+        {
+            var item = requested[index];
+
+            if (item.RecipeId is int recipeId)
+            {
+                if (retainedInternal.TryGetValue(
+                        recipeId,
+                        out var existingInternal))
+                {
+                    existingInternal.SortOrder = index;
+                }
+                else
+                {
+                    recipe.References.Add(
+                        new RecipeReference
+                        {
+                            Recipe = recipe,
+                            ReferencedRecipeId = recipeId,
+                            SortOrder = index
+                        });
+                }
+
+                continue;
+            }
+
+            if (!TryNormalizeReferenceUrl(
+                    item.Url,
+                    out var normalizedUrl))
+            {
+                throw new InvalidOperationException(
+                    "Unvalidated external recipe reference.");
+            }
+
+            if (!retainedExternal.TryGetValue(
+                    index,
+                    out var external))
+            {
+                external = new RecipeExternalReference
+                {
+                    Recipe = recipe,
+                    SortOrder = index
+                };
+
+                recipe.ExternalReferences.Add(external);
+            }
+
+            // Reuse the slot instead of changing its sort order.
+            external.Url = normalizedUrl;
+            external.Title = item.Title!.Trim();
+            external.DurationMinutes =
+                item.DurationMinutes!.Value;
+        }
+    }
+
+    private static List<AdminRecipeReferenceRequest>
+        ToReferenceRequests(Recipe recipe)
+    {
+        var internalItems = recipe.References
+            .Select(reference => (
+                SortOrder: reference.SortOrder,
+                Item: new AdminRecipeReferenceRequest
+                {
+                    RecipeId = reference.ReferencedRecipeId
+                }));
+
+        var externalItems = recipe.ExternalReferences
+            .Select(reference => (
+                SortOrder: reference.SortOrder,
+                Item: new AdminRecipeReferenceRequest
+                {
+                    Url = reference.Url,
+                    Title = reference.Title,
+                    DurationMinutes = reference.DurationMinutes
+                }));
+
+        return internalItems
+            .Concat(externalItems)
+            .OrderBy(reference => reference.SortOrder)
+            .ThenBy(reference => reference.Item.RecipeId ?? 0)
+            .Select(reference => reference.Item)
+            .ToList();
+    }
+
     private static AdminRecipeEditResponse ToEditResponse(Recipe r) => new(r.Slug, r.ImagePath, new AdminRecipeSaveRequest
     {
         Title = r.Title,
@@ -317,6 +657,7 @@ public class AdminRecipeService(
             .Select(association => association.TagId)
             .OrderBy(id => id)
             .ToList(),
+        References = ToReferenceRequests(r),
         PrepMinutes = r.PrepTimeMinutes,
         CookMinutes = r.CookTimeMinutes,
         Servings = r.Servings,
@@ -390,6 +731,18 @@ public class AdminRecipeService(
         return slug;
     }
 
+    public Task<IReadOnlyList<AdminRecipeReferenceOption>>
+        SearchReferenceRecipesAsync(
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct) =>
+        recipes.SearchReferenceRecipesAsync(
+            search,
+            excludeSlug,
+            selectedIds,
+            ct);
+
     public Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct) =>
         recipes.GetCategoriesAsync(ct);
     
@@ -415,6 +768,12 @@ public class AdminRecipeService(
         if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
 
         await ValidateTagsAsync(request.TagIds, errors, ct);
+
+        await ValidateReferencesAsync(
+            request.References,
+            recipe.Id,
+            errors,
+            ct);
 
         if (errors.Count > 0 || categoryId is null) return Failed(errors);
 

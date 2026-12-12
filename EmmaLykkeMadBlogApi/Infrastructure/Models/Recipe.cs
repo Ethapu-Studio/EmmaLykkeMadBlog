@@ -123,5 +123,14 @@ namespace EmmaLykkeMadBlog.Infrastructure.Models
         public List<RecipeIngredient> Ingredients { get; set; } = new();
         public List<RecipeStep> Steps { get; set; } = new();
         public List<RecipeTag> RecipeTags { get; set; } = new();
+
+        // References deliberately selected for this recipe.
+        public List<RecipeReference> References { get; set; } = new();
+
+        // External resources selected for the same reference section.
+        public List<RecipeExternalReference> ExternalReferences { get; set; } = new();
+
+        // Other recipes that reference this recipe.
+        public List<RecipeReference> IncomingReferences { get; set; } = new();
     }
 }

@@ -14,6 +14,12 @@ public class AdminRecipeForm
 
     public List<string> TagIds { get; set; } = new();
 
+    // Distinguish an omitted reference editor from
+    // an explicitly emptied reference selection.
+    public bool ReferencesPresent { get; set; }
+
+    public List<AdminRecipeReferenceRow> References { get; set; } = new();
+
     public string? PrepMinutes { get; set; }
     public string? CookMinutes { get; set; }
     public string? Servings { get; set; } = "4";

@@ -12,6 +12,11 @@ public class AdminRecipeSaveRequest
     // An empty collection explicitly removes all tags.
     public List<int>? TagIds { get; set; }
 
+    // Ordered internal recipes and external resources.
+    // Null preserves existing references when updating.
+    // An empty collection explicitly removes all references.
+    public List<AdminRecipeReferenceRequest>? References { get; set; }
+
     public int PrepMinutes { get; set; }
     public int CookMinutes { get; set; }
     public int Servings { get; set; } = 4;

@@ -10,6 +10,17 @@ public interface IAdminRecipeRepository
     Task<IReadOnlyList<int>> GetExistingTagIdsAsync(
         IReadOnlyCollection<int> tagIds,
         CancellationToken ct);
+    Task<IReadOnlyList<AdminRecipeReferenceOption>>
+        SearchReferenceRecipesAsync(
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct);
+
+    Task<IReadOnlyList<int>> GetExistingRecipeIdsAsync(
+        IReadOnlyCollection<int> recipeIds,
+        CancellationToken ct);
+
     Task<IReadOnlyList<string>> GetSlugsStartingWithAsync(string prefix, CancellationToken ct);
     Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct);
     // One query each. Drafts are included, because this is the admin's view.

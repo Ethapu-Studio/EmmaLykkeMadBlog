@@ -18,6 +18,8 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
         public virtual DbSet<Category> Category { get; set; } = null!;
         public virtual DbSet<Tag> Tag { get; set; } = null!;
         public virtual DbSet<RecipeTag> RecipeTag { get; set; } = null!;
+        public virtual DbSet<RecipeReference> RecipeReference { get; set; } = null!;
+        public virtual DbSet<RecipeExternalReference> RecipeExternalReference { get; set; } = null!;
         public virtual DbSet<RecipeIngredient> RecipeIngredient { get; set; } = null!;
         public virtual DbSet<RecipeStep> RecipeStep { get; set; } = null!;
         public virtual DbSet<RecipeViewDaily> RecipeViewDaily { get; set; } = null!;
@@ -51,6 +53,81 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
                 table.HasCheckConstraint(
                     "CK_recipe_image_sort_order",
                     "sort_order >= 0 AND sort_order < 10"));
+
+        modelBuilder.Entity<RecipeExternalReference>(entity =>
+        {
+            entity.ToTable("recipe_external_reference", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_recipe_external_reference_sort_order",
+                    "sort_order >= 0 AND sort_order < 5");
+
+                table.HasCheckConstraint(
+                    "CK_recipe_external_reference_duration",
+                    "duration_minutes >= 1 AND duration_minutes <= 2880");
+
+                table.HasCheckConstraint(
+                    "CK_recipe_external_reference_title",
+                    "length(btrim(title)) > 0");
+
+                table.HasCheckConstraint(
+                    "CK_recipe_external_reference_url",
+                    "length(btrim(url)) > 0");
+            });
+
+            entity.HasKey(reference => reference.Id);
+
+            entity.HasOne(reference => reference.Recipe)
+                .WithMany(recipe => recipe.ExternalReferences)
+                .HasForeignKey(reference => reference.RecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(reference => new
+            {
+                reference.RecipeId,
+                reference.SortOrder
+            })
+            .IsUnique();
+        });
+
+        modelBuilder.Entity<RecipeReference>(entity =>
+        {
+            entity.ToTable("recipe_reference", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_recipe_reference_not_self",
+                    "recipe_id <> referenced_recipe_id");
+
+                table.HasCheckConstraint(
+                    "CK_recipe_reference_sort_order",
+                    "sort_order >= 0");
+            });
+
+            entity.HasKey(reference => new
+            {
+                reference.RecipeId,
+                reference.ReferencedRecipeId
+            });
+
+            entity.HasOne(reference => reference.Recipe)
+                .WithMany(recipe => recipe.References)
+                .HasForeignKey(reference => reference.RecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(reference => reference.ReferencedRecipe)
+                .WithMany(recipe => recipe.IncomingReferences)
+                .HasForeignKey(reference => reference.ReferencedRecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(reference =>
+                reference.ReferencedRecipeId);
+
+            entity.HasIndex(reference => new
+            {
+                reference.RecipeId,
+                reference.SortOrder
+            });
+        });
 
         modelBuilder.Entity<Recipe>()
             .Property(r => r.UpdatedAt)

@@ -8,6 +8,53 @@ namespace EmmaLykkeMadBlog.Services;
 public class AdminRecipeApiClient(HttpClient http, ILogger<AdminRecipeApiClient> logger)
     : ApiClientBase(http, logger), IAdminRecipeApiClient
 {
+    public Task<ApiResponse<IReadOnlyList<AdminRecipeReferenceOption>>>
+        SearchReferenceRecipesAsync(
+            string accessToken,
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct)
+    {
+        var parameters = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            parameters.Add(
+                "search=" +
+                Uri.EscapeDataString(search.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(excludeSlug))
+        {
+            parameters.Add(
+                "excludeSlug=" +
+                Uri.EscapeDataString(excludeSlug));
+        }
+
+        foreach (var id in selectedIds.Distinct())
+        {
+            parameters.Add(
+                "selectedId=" +
+                id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var url = "api/admin/recipes/references/search";
+
+        if (parameters.Count > 0)
+            url += "?" + string.Join("&", parameters);
+
+        return SendAsync<
+            IReadOnlyList<AdminRecipeReferenceOption>>(
+                HttpMethod.Get,
+                "admin.recipes.references.search",
+                url,
+                accessToken,
+                null,
+                ct);
+    }
+
     public Task<ApiResponse<IReadOnlyList<AdminCategoryResponse>>> GetCategoriesAsync(
         string accessToken, CancellationToken ct) =>
         SendAsync<IReadOnlyList<AdminCategoryResponse>>(

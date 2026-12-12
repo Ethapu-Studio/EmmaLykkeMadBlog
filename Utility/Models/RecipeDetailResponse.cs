@@ -24,4 +24,6 @@ public record RecipeDetailResponse(
 
     // Keep the existing Tags collection for compatibility.
     public IReadOnlyList<RecipeTagResponse> TagItems { get; init; } = [];
+
+    public IReadOnlyList<RecipeReferenceResponse> References { get; init; } = [];
 }

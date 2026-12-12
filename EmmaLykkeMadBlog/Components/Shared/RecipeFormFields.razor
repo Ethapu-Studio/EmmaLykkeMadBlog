@@ -114,6 +114,10 @@
 
     <RecipeRowsEditor Ingredients="Form.Ingredients" Steps="Form.Steps" Errors="RowErrors()" />
 
+    <RecipeReferenceEditor Form="Form"
+                           Errors="Errors"
+                           RecipeSlug="@RecipeSlug" />
+
     <section class="rf-block">
         <details class="rf-nutrition" open="@NutritionIsOpen()">
             <summary>Næringsindhold pr. portion (valgfrit)</summary>

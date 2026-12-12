@@ -1,0 +1,555 @@
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Utility.Models
+
+<section class="rf-block rre-editor"
+         data-reference-editor
+         data-reference-slug="@RecipeSlug"
+         aria-label="Se også">
+
+    <h2>Se også (valgfrit)</h2>
+
+    <p class="rre-help">
+        Tilføj op til 5 opskrifter eller eksterne links.
+        Træk referencerne for at ændre rækkefølgen.
+    </p>
+
+    <input type="hidden"
+           name="Form.ReferencesPresent"
+           value="true" />
+
+    @if (Errors.TryGetValue("References", out var generalErrors))
+    {
+        <div class="rre-error" role="alert">
+            @foreach (var code in generalErrors)
+            {
+                <p>@ErrorText(code, "References")</p>
+            }
+        </div>
+    }
+
+    <div data-reference-rows class="rre-rows">
+
+        @for (var index = 0; index < Rows.Count; index++)
+        {
+            var row = Rows[index];
+            var prefix = $"Form.References[{index}]";
+            var rowKey = $"References[{index}]";
+
+            <div class="rre-row"
+                 data-reference-row
+                 data-reference-kind="@(row.Kind ?? "")">
+
+                <div class="rre-row-header">
+
+                    <span class="rre-drag"
+                          data-reference-drag
+                          draggable="true"
+                          aria-hidden="true"
+                          title="Træk for at ændre rækkefølgen">
+                        <svg viewBox="0 0 24 24"
+                             width="18" height="18"
+                             fill="currentColor">
+                            <circle cx="9" cy="5" r="1.5" />
+                            <circle cx="15" cy="5" r="1.5" />
+                            <circle cx="9" cy="12" r="1.5" />
+                            <circle cx="15" cy="12" r="1.5" />
+                            <circle cx="9" cy="19" r="1.5" />
+                            <circle cx="15" cy="19" r="1.5" />
+                        </svg>
+                    </span>
+
+                    <label class="rre-type">
+                        <span class="rre-visually-hidden">
+                            Referencetype
+                        </span>
+                        <select name="@(prefix + ".Kind")"
+                                data-reference-field="Kind">
+                            <option value=""
+                                    selected="@(string.IsNullOrEmpty(row.Kind))">
+                                Vælg referencetype
+                            </option>
+                            <option value="recipe"
+                                    selected="@(row.Kind == RecipeReferenceKinds.Recipe)">
+                                Opskrift
+                            </option>
+                            <option value="external"
+                                    selected="@(row.Kind == RecipeReferenceKinds.External)">
+                                Eksternt link
+                            </option>
+                        </select>
+                    </label>
+
+                    <div class="rre-actions">
+                        <button type="button"
+                                data-reference-up
+                                aria-label="Flyt reference op"
+                                title="Flyt op">↑</button>
+
+                        <button type="button"
+                                data-reference-down
+                                aria-label="Flyt reference ned"
+                                title="Flyt ned">↓</button>
+
+                        <button type="button"
+                                data-reference-remove
+                                aria-label="Fjern reference"
+                                title="Fjern reference">×</button>
+                    </div>
+
+                </div>
+
+                <div class="rre-recipe"
+                     data-reference-recipe
+                     hidden="@(row.Kind != RecipeReferenceKinds.Recipe)">
+
+                    <input type="hidden"
+                           name="@(prefix + ".RecipeId")"
+                           data-reference-field="RecipeId"
+                           value="@row.RecipeId" />
+
+                    <label class="rre-field">
+                        <span>Søg efter en opskrift</span>
+                        <input type="search"
+                               data-reference-search
+                               maxlength="200"
+                               autocomplete="off"
+                               placeholder="Søg efter opskrift..." />
+                    </label>
+
+                    <div data-reference-selected
+                         class="rre-selected"
+                         aria-live="polite"></div>
+
+                    <div data-reference-results
+                         class="rre-results"
+                         hidden></div>
+
+                    <p data-reference-search-status
+                       class="rre-search-status"
+                       role="status"></p>
+
+                </div>
+
+                <div class="rre-external"
+                     data-reference-external
+                     hidden="@(row.Kind != RecipeReferenceKinds.External)">
+
+                    <label class="rre-field">
+                        <span>Link</span>
+                        <input type="text"
+                               inputmode="url"
+                               maxlength="2048"
+                               name="@(prefix + ".Url")"
+                               data-reference-field="Url"
+                               value="@row.Url"
+                               placeholder="https://..." />
+                    </label>
+
+                    <div class="rre-external-details">
+
+                        <label class="rre-field">
+                            <span>Titel</span>
+                            <input type="text"
+                                   maxlength="200"
+                                   name="@(prefix + ".Title")"
+                                   data-reference-field="Title"
+                                   value="@row.Title"
+                                   placeholder="Titel på linket" />
+                        </label>
+
+                        <label class="rre-field">
+                            <span>Minutter</span>
+                            <input type="text"
+                                   inputmode="numeric"
+                                   maxlength="4"
+                                   name="@(prefix + ".DurationMinutes")"
+                                   data-reference-field="DurationMinutes"
+                                   value="@row.DurationMinutes"
+                                   placeholder="Min." />
+                        </label>
+
+                    </div>
+                </div>
+
+                @foreach (var error in Errors.Where(entry =>
+                    entry.Key == rowKey ||
+                    entry.Key.StartsWith(rowKey + ".", StringComparison.Ordinal)))
+                {
+                    <div class="rre-error"
+                         data-reference-validation
+                         role="alert">
+
+                        @foreach (var code in error.Value)
+                        {
+                            <p>@ErrorText(code, error.Key)</p>
+                        }
+
+                    </div>
+                }
+
+            </div>
+        }
+
+    </div>
+
+    <p class="rre-count"
+       data-reference-count
+       aria-live="polite">
+        @Rows.Count(row => !row.IsEmpty()) af 5 referencer
+    </p>
+
+    <noscript>
+        <p class="rre-help">
+            Aktivér JavaScript for at vælge og ændre referencer.
+        </p>
+    </noscript>
+
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public AdminRecipeForm Form { get; set; } = null!;
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string[]> Errors { get; set; }
+        = new Dictionary<string, string[]>();
+
+    [Parameter]
+    public string RecipeSlug { get; set; } = "";
+
+    private List<AdminRecipeReferenceRow> Rows
+    {
+        get
+        {
+            var rows = (Form.References ??
+                new List<AdminRecipeReferenceRow>())
+                .Select(row => row ?? new AdminRecipeReferenceRow())
+                .Take(RecipeReferenceRules.MaxReferences)
+                .ToList();
+
+            if (rows.Count == 0)
+                rows.Add(new AdminRecipeReferenceRow());
+
+            return rows;
+        }
+    }
+
+    private static string ErrorText(string code, string key)
+    {
+        var field = key.EndsWith(".Url", StringComparison.Ordinal)
+            ? "Link"
+            : key.EndsWith(".Title", StringComparison.Ordinal)
+                ? "Titel"
+                : key.EndsWith(".DurationMinutes", StringComparison.Ordinal)
+                    ? "Varighed"
+                    : "Reference";
+
+        return code switch
+        {
+            "too_many" =>
+                "Du kan højst tilføje 5 referencer.",
+
+            "invalid_order" =>
+                "Kontrollér rækkefølgen af referencerne.",
+
+            "invalid_recipe" =>
+                "Vælg en opskrift.",
+
+            "invalid_type" =>
+                "Vælg en referencetype.",
+
+            "self_reference" =>
+                "En opskrift kan ikke referere til sig selv.",
+
+            "duplicate_recipe" =>
+                "Den samme opskrift kan kun vælges én gang.",
+
+            "duplicate_url" =>
+                "Det samme link kan kun tilføjes én gang.",
+
+            "not_found" =>
+                "Den valgte opskrift findes ikke længere.",
+
+            "mixed_type" =>
+                "Vælg enten en opskrift eller et eksternt link.",
+
+            "invalid_url" =>
+                "Indtast et gyldigt HTTPS-link.",
+
+            "required" =>
+                $"{field} skal udfyldes.",
+
+            "too_long" =>
+                $"{field} er for lang.",
+
+            "out_of_range" =>
+                "Varigheden skal være mellem 1 og 2880 minutter.",
+
+            _ =>
+                $"{field} er ugyldig."
+        };
+    }
+}
+
+<style>
+    .rre-editor {
+        min-width: 0;
+    }
+
+    .rre-editor h2 {
+        font-size: 1.1rem;
+        margin: 0 0 8px;
+    }
+
+    .rre-help,
+    .rre-count,
+    .rre-search-status {
+        color: var(--color-muted);
+        font-size: .85rem;
+        margin: 7px 0;
+    }
+
+    .rre-rows {
+        display: grid;
+        gap: 10px;
+        margin-top: 12px;
+    }
+
+    .rre-row {
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        padding: 10px;
+        min-width: 0;
+    }
+
+    .rre-row-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .rre-type {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .rre-editor input:not([type="hidden"]),
+    .rre-editor select {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        box-sizing: border-box;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        padding: 8px 10px;
+        font: inherit;
+        color: inherit;
+        background: var(--color-surface);
+    }
+
+    .rre-actions {
+        display: flex;
+        gap: 3px;
+        align-items: center;
+    }
+
+    .rre-actions button {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-primary);
+        font: inherit;
+        font-size: 1.2rem;
+        cursor: pointer;
+    }
+
+    .rre-actions button:hover:not(:disabled) {
+        border-color: var(--color-border);
+    }
+
+    .rre-actions button:disabled {
+        opacity: .3;
+        cursor: default;
+    }
+
+    .rre-drag {
+        display: grid;
+        place-items: center;
+        width: 20px;
+        min-height: 44px;
+        flex-shrink: 0;
+        cursor: grab;
+        color: var(--color-muted);
+    }
+
+    .rre-drag:active {
+        cursor: grabbing;
+    }
+
+    .rre-field {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+    }
+
+    .rre-field > span {
+        font-size: .85rem;
+        font-weight: 500;
+    }
+
+    .rre-recipe,
+    .rre-external {
+        display: grid;
+        gap: 9px;
+        margin-top: 12px;
+        padding-left: 28px;
+    }
+
+    .rre-external-details {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 100px;
+        gap: 10px;
+    }
+
+    .rre-selected {
+        font-size: .9rem;
+        overflow-wrap: anywhere;
+    }
+
+    .rre-selected:empty,
+    .rre-search-status:empty {
+        display: none;
+    }
+
+    .rre-selected strong {
+        display: block;
+        font-weight: 600;
+    }
+
+    .rre-selected small {
+        color: var(--color-muted);
+    }
+
+    .rre-results {
+        display: grid;
+        max-height: 240px;
+        overflow-y: auto;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+    }
+
+    .rre-results button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        min-height: 44px;
+        padding: 9px 12px;
+        border: 0;
+        border-bottom: 1px solid var(--color-border);
+        color: inherit;
+        background: var(--color-surface);
+        font: inherit;
+        cursor: pointer;
+        overflow-wrap: anywhere;
+    }
+
+    .rre-results button:last-child {
+        border-bottom: 0;
+    }
+
+    .rre-results button:hover,
+    .rre-results button:focus-visible {
+        background: var(--color-page-bg);
+    }
+
+    .rre-results small {
+        display: block;
+        color: var(--color-muted);
+        margin-top: 3px;
+    }
+
+    .rre-error {
+        color: #a12622;
+        font-size: .85rem;
+    }
+
+    .rre-error p {
+        margin: 6px 0 0;
+    }
+
+    .rre-row.rre-dragging {
+        opacity: .45;
+    }
+
+    .rre-row.rre-drop-before {
+        box-shadow: 0 -3px 0 var(--color-primary);
+    }
+
+    .rre-row.rre-drop-after {
+        box-shadow: 0 3px 0 var(--color-primary);
+    }
+
+    .rre-editor [hidden] {
+        display: none !important;
+    }
+
+    .rre-editor :focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    .rre-visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    @@media (max-width: 600px) {
+        .rre-row {
+            padding: 8px;
+        }
+
+        .rre-row-header {
+            flex-wrap: wrap;
+        }
+
+        .rre-type {
+            flex-basis: calc(100% - 35px);
+        }
+
+        .rre-actions {
+            margin-left: auto;
+        }
+
+        .rre-actions button {
+            width: 44px;
+        }
+
+        .rre-recipe,
+        .rre-external {
+            padding-left: 0;
+        }
+
+        .rre-external-details {
+            grid-template-columns: minmax(0, 1fr) 85px;
+        }
+    }
+
+    @@media (pointer: coarse) {
+        .rre-drag {
+            display: none;
+        }
+
+        .rre-type {
+            flex-basis: 100%;
+        }
+    }
+</style>

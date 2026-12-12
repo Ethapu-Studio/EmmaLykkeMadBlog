@@ -312,6 +312,56 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("recipe");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeExternalReference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("recipe_external_reference", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recipe_external_reference_duration", "duration_minutes >= 1 AND duration_minutes <= 2880");
+
+                            t.HasCheckConstraint("CK_recipe_external_reference_sort_order", "sort_order >= 0 AND sort_order < 5");
+
+                            t.HasCheckConstraint("CK_recipe_external_reference_title", "length(btrim(title)) > 0");
+
+                            t.HasCheckConstraint("CK_recipe_external_reference_url", "length(btrim(url)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
                 {
                     b.Property<int>("Id")
@@ -415,6 +465,34 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.HasIndex("RecipeId");
 
                     b.ToTable("recipe_ingredient");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeReference", b =>
+                {
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int>("ReferencedRecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("referenced_recipe_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("RecipeId", "ReferencedRecipeId");
+
+                    b.HasIndex("ReferencedRecipeId");
+
+                    b.HasIndex("RecipeId", "SortOrder");
+
+                    b.ToTable("recipe_reference", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recipe_reference_not_self", "recipe_id <> referenced_recipe_id");
+
+                            t.HasCheckConstraint("CK_recipe_reference_sort_order", "sort_order >= 0");
+                        });
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeStep", b =>
@@ -754,6 +832,17 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeExternalReference", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany("ExternalReferences")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
                 {
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
@@ -774,6 +863,25 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Recipe");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeReference", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany("References")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "ReferencedRecipe")
+                        .WithMany("IncomingReferences")
+                        .HasForeignKey("ReferencedRecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("ReferencedRecipe");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeStep", b =>
@@ -875,11 +983,17 @@ namespace EmmaLykkeMadBlogApi.Migrations
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", b =>
                 {
+                    b.Navigation("ExternalReferences");
+
                     b.Navigation("Images");
+
+                    b.Navigation("IncomingReferences");
 
                     b.Navigation("Ingredients");
 
                     b.Navigation("RecipeTags");
+
+                    b.Navigation("References");
 
                     b.Navigation("Steps");
                 });

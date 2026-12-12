@@ -7,6 +7,13 @@ public interface IAdminRecipeService
 {
     Task<AdminRecipeSaveResult> CreateAsync(Guid adminId, AdminRecipeSaveRequest request, CancellationToken ct);
     Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct);
+
+    Task<IReadOnlyList<AdminRecipeReferenceOption>>
+        SearchReferenceRecipesAsync(
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct);
     
     Task<AdminRecipeEditResponse?> GetAsync(string slug, CancellationToken ct);
 

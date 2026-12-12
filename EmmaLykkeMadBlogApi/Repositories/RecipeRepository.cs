@@ -97,6 +97,69 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
             .ToListAsync(ct);
 
     // One call. Split query so ingredients, steps and tags do not multiply each other's rows.
+    public async Task<IReadOnlyList<RecipeReferenceResponse>?>
+        GetPublishedReferencesAsync(
+            string slug,
+            CancellationToken ct)
+    {
+        // Check the source recipe's current publication status.
+        // Never attach reference information to a deleted or
+        // unpublished source recipe.
+        var source = await db.Recipe
+            .AsNoTracking()
+            .Where(recipe =>
+                recipe.Slug == slug &&
+                recipe.IsPublished)
+            .Select(recipe => new
+            {
+                Internal = recipe.References
+                    .Where(reference =>
+                        reference.ReferencedRecipe.IsPublished)
+                    .OrderBy(reference => reference.SortOrder)
+                    .ThenBy(reference =>
+                        reference.ReferencedRecipeId)
+                    .Take(RecipeReferenceRules.MaxReferences)
+                    .Select(reference =>
+                        new RecipeReferenceResponse(
+                            RecipeReferenceKinds.Recipe,
+                            reference.ReferencedRecipe.Title,
+                            reference.ReferencedRecipe.PrepTimeMinutes +
+                                reference.ReferencedRecipe.CookTimeMinutes,
+                            reference.ReferencedRecipe.Slug,
+                            reference.ReferencedRecipe.ImagePath,
+                            null,
+                            reference.SortOrder))
+                    .ToList(),
+
+                External = recipe.ExternalReferences
+                    .OrderBy(reference => reference.SortOrder)
+                    .ThenBy(reference => reference.Id)
+                    .Take(RecipeReferenceRules.MaxReferences)
+                    .Select(reference =>
+                        new RecipeReferenceResponse(
+                            RecipeReferenceKinds.External,
+                            reference.Title,
+                            reference.DurationMinutes,
+                            null,
+                            null,
+                            reference.Url,
+                            reference.SortOrder))
+                    .ToList()
+            })
+            .AsSingleQuery()
+            .FirstOrDefaultAsync(ct);
+
+        if (source is null)
+            return null;
+
+        return source.Internal
+            .Concat(source.External)
+            .OrderBy(reference => reference.SortOrder)
+            .ThenBy(reference => reference.Kind)
+            .Take(RecipeReferenceRules.MaxReferences)
+            .ToList();
+    }
+
     public async Task<Recipe?> GetPublishedBySlugAsync(string slug, CancellationToken ct) =>
         await db.Recipe
             .AsNoTracking()

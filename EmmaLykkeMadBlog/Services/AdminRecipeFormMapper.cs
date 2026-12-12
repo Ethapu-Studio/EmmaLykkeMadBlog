@@ -52,6 +52,256 @@ public static class AdminRecipeFormMapper
         return ids;
     }
 
+    private static List<AdminRecipeReferenceRequest>?
+        ParseReferences(
+            AdminRecipeForm form,
+            Dictionary<string, string[]> errors)
+    {
+        if (!form.ReferencesPresent)
+            return null;
+
+        var rows = form.References ??
+            new List<AdminRecipeReferenceRow>();
+
+        var result =
+            new List<AdminRecipeReferenceRequest>();
+
+        // The editor never needs more than five physical rows.
+        // Reject oversized or manipulated submissions.
+        if (rows.Count > RecipeReferenceRules.MaxReferences)
+        {
+            errors["References"] = ["too_many"];
+            return null;
+        }
+
+        var recipeIds = new HashSet<int>();
+
+        var externalUrls = new HashSet<string>(
+            StringComparer.Ordinal);
+
+        // A trailing empty row is not a saved reference.
+        // Keep the remaining rows in their submitted order.
+        var activeRows = rows
+            .Where(row => row is null || !row.IsEmpty())
+            .ToList();
+
+        // The editor uses contiguous indexes for active rows.
+        // Reject gaps instead of silently shifting error keys.
+        for (var index = 0;
+             index < activeRows.Count;
+             index++)
+        {
+            if (!ReferenceEquals(
+                    activeRows[index],
+                    rows[index]))
+            {
+                errors["References"] = ["invalid_order"];
+                return null;
+            }
+        }
+
+        for (var index = 0;
+             index < activeRows.Count;
+             index++)
+        {
+            var row = activeRows[index];
+            var key = $"References[{index}]";
+
+            if (row is null)
+            {
+                errors[key] = ["invalid"];
+                continue;
+            }
+
+            // ---------- Internal recipe ----------
+
+            if (row.Kind == RecipeReferenceKinds.Recipe)
+            {
+                if (!int.TryParse(
+                        row.RecipeId,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var recipeId) ||
+                    recipeId <= 0)
+                {
+                    errors[key] = ["invalid_recipe"];
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(row.Url) ||
+                    !string.IsNullOrWhiteSpace(row.Title) ||
+                    !string.IsNullOrWhiteSpace(
+                        row.DurationMinutes))
+                {
+                    errors[key] = ["mixed_type"];
+                    continue;
+                }
+
+                if (!recipeIds.Add(recipeId))
+                {
+                    errors[key] = ["duplicate_recipe"];
+                    continue;
+                }
+
+                result.Add(new AdminRecipeReferenceRequest
+                {
+                    RecipeId = recipeId
+                });
+
+                continue;
+            }
+
+            // ---------- External resource ----------
+
+            if (row.Kind != RecipeReferenceKinds.External)
+            {
+                errors[key] = ["invalid_type"];
+                continue;
+            }
+
+            var valid = true;
+
+            if (!string.IsNullOrWhiteSpace(row.RecipeId))
+            {
+                errors[key] = ["mixed_type"];
+                valid = false;
+            }
+
+            var title = row.Title?.Trim();
+
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                errors[$"{key}.Title"] = ["required"];
+                valid = false;
+            }
+            else if (title.Length >
+                RecipeReferenceRules.MaxTitleLength)
+            {
+                errors[$"{key}.Title"] = ["too_long"];
+                valid = false;
+            }
+            else if (title.Any(char.IsControl))
+            {
+                errors[$"{key}.Title"] = ["invalid"];
+                valid = false;
+            }
+
+            var url = row.Url?.Trim();
+
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                errors[$"{key}.Url"] = ["required"];
+                valid = false;
+            }
+            else if (!TryNormalizeReferenceUrl(
+                url, out var normalizedUrl))
+            {
+                errors[$"{key}.Url"] = ["invalid_url"];
+                valid = false;
+            }
+            else
+            {
+                url = normalizedUrl;
+
+                if (!externalUrls.Add(url))
+                {
+                    errors[$"{key}.Url"] = ["duplicate_url"];
+                    valid = false;
+                }
+            }
+
+            var duration = 0;
+
+            if (string.IsNullOrWhiteSpace(
+                row.DurationMinutes))
+            {
+                errors[$"{key}.DurationMinutes"] =
+                    ["required"];
+
+                valid = false;
+            }
+            else if (!int.TryParse(
+                    row.DurationMinutes.Trim(),
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out duration))
+            {
+                errors[$"{key}.DurationMinutes"] =
+                    ["invalid"];
+
+                valid = false;
+            }
+            else if (
+                duration < RecipeReferenceRules.MinDurationMinutes ||
+                duration > RecipeReferenceRules.MaxDurationMinutes)
+            {
+                errors[$"{key}.DurationMinutes"] =
+                    ["out_of_range"];
+
+                valid = false;
+            }
+
+            if (!valid)
+                continue;
+
+            result.Add(new AdminRecipeReferenceRequest
+            {
+                Title = title,
+                Url = url,
+                DurationMinutes = duration
+            });
+        }
+
+        return result;
+    }
+
+    private static bool TryNormalizeReferenceUrl(
+        string? value,
+        out string normalized)
+    {
+        normalized = "";
+
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var text = value.Trim();
+
+        if (text.Length > RecipeReferenceRules.MaxUrlLength ||
+            text.Any(c => char.IsControl(c) ||
+                          char.IsWhiteSpace(c)) ||
+            text.Contains('\\'))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(
+                text,
+                UriKind.Absolute,
+                out var uri) ||
+            !uri.IsWellFormedOriginalString() ||
+            !string.Equals(
+                uri.Scheme,
+                Uri.UriSchemeHttps,
+                StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        if (uri.HostNameType != UriHostNameType.Dns ||
+            !uri.Host.Contains('.') ||
+            uri.IsLoopback)
+        {
+            return false;
+        }
+
+        normalized = uri.AbsoluteUri;
+
+        return normalized.Length <=
+            RecipeReferenceRules.MaxUrlLength;
+    }
+
     public static AdminRecipeSaveRequest ToRequest(AdminRecipeForm form, Dictionary<string, string[]> errors) => new()
     {
         Title = form.Title ?? "",
@@ -59,6 +309,7 @@ public static class AdminRecipeFormMapper
         Introduction = form.Introduction,
         CategorySlug = form.CategorySlug ?? "",
         TagIds = ParseTagIds(form, errors),
+        References = ParseReferences(form, errors),
         PrepMinutes = ParseWhole(form.PrepMinutes, "PrepMinutes", errors, required: false),
         CookMinutes = ParseWhole(form.CookMinutes, "CookMinutes", errors, required: false),
         Servings = ParseWhole(form.Servings, "Servings", errors, required: true),
@@ -93,6 +344,28 @@ public static class AdminRecipeFormMapper
         ShortDescription = r.ShortDescription,
         Introduction = r.Introduction,
         CategorySlug = r.CategorySlug,
+        ReferencesPresent = true,
+
+        References = (r.References ??
+            new List<AdminRecipeReferenceRequest>())
+            .Select(reference =>
+                reference.RecipeId.HasValue
+                    ? new AdminRecipeReferenceRow
+                    {
+                        Kind = RecipeReferenceKinds.Recipe,
+                        RecipeId = reference.RecipeId.Value
+                            .ToString(CultureInfo.InvariantCulture)
+                    }
+                    : new AdminRecipeReferenceRow
+                    {
+                        Kind = RecipeReferenceKinds.External,
+                        Url = reference.Url,
+                        Title = reference.Title,
+                        DurationMinutes = reference.DurationMinutes?
+                            .ToString(CultureInfo.InvariantCulture)
+                    })
+            .ToList(),
+
         TagsPresent = true,
         TagIds = r.TagIds?
             .Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture))

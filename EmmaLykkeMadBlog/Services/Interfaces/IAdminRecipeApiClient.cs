@@ -6,6 +6,14 @@ namespace EmmaLykkeMadBlog.Services.Interfaces;
 // Admin calls to the API. The access token is passed in per call and only ever used on the server.
 public interface IAdminRecipeApiClient
 {
+    Task<ApiResponse<IReadOnlyList<AdminRecipeReferenceOption>>>
+        SearchReferenceRecipesAsync(
+            string accessToken,
+            string? search,
+            string? excludeSlug,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct);
+
     Task<ApiResponse<IReadOnlyList<AdminCategoryResponse>>> GetCategoriesAsync(
         string accessToken, CancellationToken ct);
 
