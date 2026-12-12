@@ -8,6 +8,13 @@ namespace EmmaLykkeMadBlog.Services;
 public class RecipeApiClient(HttpClient http, ILogger<RecipeApiClient> logger)
     : ApiClientBase(http, logger), IRecipeApiClient
 {
+    public Task<ApiResponse<RecipeTaxonomyResponse>> GetTaxonomyAsync(
+        CancellationToken ct) =>
+        GetAsync<RecipeTaxonomyResponse>(
+            "recipes.taxonomy",
+            "api/recipes/browse/taxonomy",
+            ct);
+
     public Task<ApiResponse<RecipeHomeResponse>> GetHomeAsync(CancellationToken ct) =>
         GetAsync<RecipeHomeResponse>("recipes.home", "api/recipes/home", ct);
 
@@ -28,13 +35,21 @@ public class RecipeApiClient(HttpClient http, ILogger<RecipeApiClient> logger)
             ct);
     
     public Task<ApiResponse<RecipeListResponse>> GetListAsync(
-        string? search, string? category, RecipeSort? sort, int page, CancellationToken ct)
+        string? search, string? category, RecipeSort? sort, int page, CancellationToken ct, IReadOnlyList<string>? tags = null)
     {
         // Every value is escaped into the query string, because search text is free input.
         var query = new List<string> { $"page={page}" };
         if (!string.IsNullOrWhiteSpace(search)) query.Add($"search={Uri.EscapeDataString(search)}");
         if (!string.IsNullOrWhiteSpace(category)) query.Add($"category={Uri.EscapeDataString(category)}");
         if (sort is not null) query.Add($"sort={sort}");
+
+        if (tags is not null)
+        {
+            foreach (var tag in tags)
+            {
+                query.Add($"tag={Uri.EscapeDataString(tag)}");
+            }
+        }
 
         return GetAsync<RecipeListResponse>("recipes.list", $"api/recipes?{string.Join('&', query)}", ct);
     }

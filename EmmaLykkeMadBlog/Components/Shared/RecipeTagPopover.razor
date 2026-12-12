@@ -1,0 +1,60 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+@if (Tags.Count > 0)
+{
+    <div class="rt-card-control" data-rt-card>
+        <button type="button"
+                class="rt-trigger rt-card-trigger"
+                data-rt-trigger
+                data-rt-hover
+                popovertarget="@popoverId"
+                aria-label="Vis opskriftens tags"
+                aria-expanded="false"
+                aria-controls="@popoverId">
+
+            <svg width="17"
+                 height="17"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.6"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+                <path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V3h9.3l7.7 7.7a2 2 0 0 1 0 2.8Z" />
+                <circle cx="7.5" cy="7.5" r="1" />
+            </svg>
+
+        </button>
+
+        <div id="@popoverId"
+             class="rt-popover rt-card-popover"
+             popover="auto"
+             data-rt-panel
+             role="group"
+             aria-label="Opskriftens tags">
+
+            <div class="rt-chips">
+                @foreach (var tag in Tags)
+                {
+                    <a class="rt-chip"
+                       href="@TagUrl(tag.Slug)">
+                        @tag.Name
+                    </a>
+                }
+            </div>
+
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RecipeTagResponse> Tags { get; set; } = [];
+
+    private readonly string popoverId =
+        "recipe-tags-" + Guid.NewGuid().ToString("N");
+
+    private static string TagUrl(string slug) =>
+        $"/opskrifter?tag={Uri.EscapeDataString(slug)}";
+}

@@ -21,4 +21,7 @@ public record RecipeDetailResponse(
     RecipeNutritionResponse Nutrition)
 {
     public IReadOnlyList<RecipeImageResponse> Images { get; init; } = [];
+
+    // Keep the existing Tags collection for compatibility.
+    public IReadOnlyList<RecipeTagResponse> TagItems { get; init; } = [];
 }

@@ -1,4 +1,4 @@
-﻿namespace EmmaLykkeMadBlog.Utility.Models;
+namespace EmmaLykkeMadBlog.Utility.Models;
 
 // One recipe as shown on a card (front page and lists).
 public record RecipeCardResponse(
@@ -9,4 +9,7 @@ public record RecipeCardResponse(
     string CategorySlug,
     int TotalMinutes,
     string? ImagePath,
-    string? ImageAlt);
+    string? ImageAlt)
+{
+    public IReadOnlyList<RecipeTagResponse> Tags { get; init; } = [];
+}

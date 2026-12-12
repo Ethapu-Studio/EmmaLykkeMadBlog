@@ -19,7 +19,16 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
                 r.Slug, r.Title, r.ShortDescription,
                 r.Category.Name, r.Category.Slug,
                 r.PrepTimeMinutes + r.CookTimeMinutes,
-                r.ImagePath, r.ImageAlt))
+                r.ImagePath, r.ImageAlt)
+            {
+                Tags = r.RecipeTags
+                    .OrderBy(rt => rt.Tag.Name)
+                    .ThenBy(rt => rt.Tag.Id)
+                    .Select(rt => new RecipeTagResponse(
+                        rt.Tag.Name,
+                        rt.Tag.Slug))
+                    .ToList()
+            })
             .ToListAsync(ct);
 
     // The ready-made list the ranking job writes (see popular_recipe).
@@ -33,7 +42,16 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
                 p.Recipe.Slug, p.Recipe.Title, p.Recipe.ShortDescription,
                 p.Recipe.Category.Name, p.Recipe.Category.Slug,
                 p.Recipe.PrepTimeMinutes + p.Recipe.CookTimeMinutes,
-                p.Recipe.ImagePath, p.Recipe.ImageAlt))
+                p.Recipe.ImagePath, p.Recipe.ImageAlt)
+            {
+                Tags = p.Recipe.RecipeTags
+                    .OrderBy(rt => rt.Tag.Name)
+                    .ThenBy(rt => rt.Tag.Id)
+                    .Select(rt => new RecipeTagResponse(
+                        rt.Tag.Name,
+                        rt.Tag.Slug))
+                    .ToList()
+            })
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<RecipeCategoryResponse>>
@@ -65,6 +83,19 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
     }
     
     
+    public async Task<IReadOnlyList<PublicRecipeTagResponse>>
+        GetPublicTagsAsync(CancellationToken ct) =>
+        await db.Tag
+            .AsNoTracking()
+            .Where(t => t.RecipeTags.Any(rt => rt.Recipe.IsPublished))
+            .OrderBy(t => t.Name)
+            .ThenBy(t => t.Id)
+            .Select(t => new PublicRecipeTagResponse(
+                t.Name,
+                t.Slug,
+                t.RecipeTags.Count(rt => rt.Recipe.IsPublished)))
+            .ToListAsync(ct);
+
     // One call. Split query so ingredients, steps and tags do not multiply each other's rows.
     public async Task<Recipe?> GetPublishedBySlugAsync(string slug, CancellationToken ct) =>
         await db.Recipe
@@ -85,22 +116,34 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
             .Select(r => (int?)r.Id)
             .FirstOrDefaultAsync(ct);
     
-    public async Task<int> CountPublishedAsync(string? search, string? categorySlug, CancellationToken ct) =>
-        await Filter(search, categorySlug).CountAsync(ct);
+    public async Task<int> CountPublishedAsync(string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, CancellationToken ct) =>
+        await Filter(search, categorySlug, tagSlugs).CountAsync(ct);
 
     public async Task<IReadOnlyList<RecipeCardResponse>> GetPublishedPageAsync(
-        RecipeSort sort, string? search, string? categorySlug, DateOnly popularSince, int skip, int take, CancellationToken ct) =>
-        await Order(Filter(search, categorySlug), sort, search, popularSince)
+        RecipeSort sort, string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, DateOnly popularSince, int skip, int take, CancellationToken ct) =>
+        await Order(Filter(search, categorySlug, tagSlugs), sort, search, popularSince)
             .Skip(skip)
             .Take(take)
             .Select(r => new RecipeCardResponse(
                 r.Slug, r.Title, r.ShortDescription,
                 r.Category.Name, r.Category.Slug,
                 r.PrepTimeMinutes + r.CookTimeMinutes,
-                r.ImagePath, r.ImageAlt))
+                r.ImagePath, r.ImageAlt)
+            {
+                Tags = r.RecipeTags
+                    .OrderBy(rt => rt.Tag.Name)
+                    .ThenBy(rt => rt.Tag.Id)
+                    .Select(rt => new RecipeTagResponse(
+                        rt.Tag.Name,
+                        rt.Tag.Slug))
+                    .ToList()
+            })
             .ToListAsync(ct);
 
-    private IQueryable<Recipe> Filter(string? search, string? categorySlug)
+    private IQueryable<Recipe> Filter(
+        string? search,
+        string? categorySlug,
+        IReadOnlyList<string> tagSlugs)
     {
         var query = db.Recipe.AsNoTracking().Where(r => r.IsPublished);
 
@@ -115,14 +158,26 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
             query = query.Where(r => r.Category.Slug == categorySlug);
         }
 
-        // Every word must match the title, the short description or an ingredient name.
+        // Every selected tag must be present.
+        // Additional tags on the recipe are allowed.
+        foreach (var tagSlug in tagSlugs)
+        {
+            query = query.Where(r =>
+                r.RecipeTags.Any(rt => rt.Tag.Slug == tagSlug));
+        }
+
+        // Every search word must match the title, short description,
+        // an ingredient name or an assigned tag name.
         foreach (var word in SearchWords(search))
         {
             var pattern = $"%{EscapeLike(word)}%";
             query = query.Where(r =>
                 EF.Functions.ILike(r.Title, pattern, "\\") ||
                 EF.Functions.ILike(r.ShortDescription, pattern, "\\") ||
-                r.Ingredients.Any(i => EF.Functions.ILike(i.Name, pattern, "\\")));
+                r.Ingredients.Any(i =>
+                    EF.Functions.ILike(i.Name, pattern, "\\")) ||
+                r.RecipeTags.Any(rt =>
+                    EF.Functions.ILike(rt.Tag.Name, pattern, "\\")));
         }
 
         return query;

@@ -16,6 +16,17 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
     private const int PopularWindowDays = 30;
     private static readonly TimeSpan DetailCacheTime = TimeSpan.FromSeconds(60);
 
+    public async Task<RecipeTaxonomyResponse> GetTaxonomyAsync(
+        CancellationToken ct)
+    {
+        // Only public information is returned.
+        // No recipe cards, draft counts or administrator data.
+        var categories = await recipes.GetCategoriesWithCountsAsync(ct);
+        var tags = await recipes.GetPublicTagsAsync(ct);
+
+        return new RecipeTaxonomyResponse(categories, tags);
+    }
+
     public async Task<RecipeHomeResponse> GetHomeAsync(CancellationToken ct)
     {
         if (cache.TryGetValue(HomeCacheKey, out RecipeHomeResponse? cached) && cached is not null)
@@ -59,17 +70,22 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var category = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category;
 
+        // Duplicate selections have no additional filtering effect.
+        var tagSlugs = (request.Tag ?? Array.Empty<string>())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
         // Relevance only makes sense with a search text. Otherwise the newest come first.
         var sort = request.Sort ?? (search is null ? RecipeSort.Newest : RecipeSort.Relevance);
         if (sort == RecipeSort.Relevance && search is null) sort = RecipeSort.Newest;
 
-        var total = await recipes.CountPublishedAsync(search, category, ct);
+        var total = await recipes.CountPublishedAsync(search, category, tagSlugs, ct);
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)ListPageSize));
         var page = Math.Min(request.Page, totalPages);
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var items = await recipes.GetPublishedPageAsync(
-            sort, search, category, today.AddDays(-(PopularWindowDays - 1)), (page - 1) * ListPageSize, ListPageSize, ct);
+            sort, search, category, tagSlugs, today.AddDays(-(PopularWindowDays - 1)), (page - 1) * ListPageSize, ListPageSize, ct);
 
         var categories = await recipes.GetCategoriesWithCountsAsync(ct);
 
@@ -97,6 +113,14 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
         new RecipeNutritionResponse(
             r.Calories, r.ProteinG, r.CarbsG, r.FatG, r.FiberG, r.SugarG, r.SaltG, r.SaturatedFatG))
     {
+        TagItems = r.RecipeTags
+            .OrderBy(rt => rt.Tag.Name)
+            .ThenBy(rt => rt.Tag.Id)
+            .Select(rt => new RecipeTagResponse(
+                rt.Tag.Name,
+                rt.Tag.Slug))
+            .ToList(),
+
         Images = r.Images
             .OrderBy(i => i.SortOrder)
             .ThenBy(i => i.Id)

@@ -1,0 +1,29 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+@if (Tags.Count > 0)
+{
+    <section class="rt-discovery" aria-label="@Heading">
+        <h2>@Heading</h2>
+
+        <div class="rt-chips">
+            @foreach (var tag in Tags)
+            {
+                <a class="rt-chip"
+                   href="@TagUrl(tag.Slug)">
+                    @tag.Name
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<RecipeTagResponse> Tags { get; set; } = [];
+
+    [Parameter]
+    public string Heading { get; set; } = "Find inspiration";
+
+    private static string TagUrl(string slug) =>
+        $"/opskrifter?tag={Uri.EscapeDataString(slug)}";
+}

@@ -72,6 +72,8 @@
                         <h3>@recipe.Title</h3>
                         <p>@recipe.ShortDescription</p>
                     </a>
+
+                    <RecipeTagPopover Tags="recipe.Tags" />
                 </article>
             }
         </div>
@@ -113,6 +115,8 @@
         </div>
     </section>
 
+    <RecipeTagDiscovery Tags="publicTags" />
+
     }
     else
     {
@@ -125,6 +129,7 @@
 
 @code {
     private RecipeHomeResponse? home;
+    private IReadOnlyList<RecipeTagResponse> publicTags = [];
 
     [SupplyParameterFromQuery(Name = "profilbillede")]
     public string? PortraitStatus { get; set; }
@@ -143,6 +148,16 @@
         // The API being down is expected sometimes: the page then shows a notice instead of recipes.
         var result = await RecipeApi.GetHomeAsync(CancellationToken.None);
         home = result.Status == ApiStatus.Ok ? result.Value : null;
+
+        var taxonomy = await RecipeApi.GetTaxonomyAsync(
+            CancellationToken.None);
+
+        publicTags = taxonomy.Status == ApiStatus.Ok &&
+                     taxonomy.Value is not null
+            ? taxonomy.Value.Tags
+                .Select(t => new RecipeTagResponse(t.Name, t.Slug))
+                .ToArray()
+            : Array.Empty<RecipeTagResponse>();
     }
 
     // Shows the real photo when the recipe has one, otherwise a neutral placeholder block.

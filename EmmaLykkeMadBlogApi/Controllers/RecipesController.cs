@@ -1,4 +1,4 @@
-﻿using EmmaLykkeMadBlog.Services.Interfaces;
+using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +15,11 @@ public class RecipesController(IRecipeService recipes, IRecipeViewService views)
     public async Task<ActionResult<RecipeHomeResponse>> Home(CancellationToken ct) =>
         Ok(await recipes.GetHomeAsync(ct));
     
+    [HttpGet("browse/taxonomy")]
+    public async Task<ActionResult<RecipeTaxonomyResponse>> Taxonomy(
+        CancellationToken ct) =>
+        Ok(await recipes.GetTaxonomyAsync(ct));
+
     // Public search, filter, sort and paging. Input is validated by the request model.
     [HttpGet]
     public async Task<ActionResult<RecipeListResponse>> List([FromQuery] RecipeListRequest request, CancellationToken ct) =>

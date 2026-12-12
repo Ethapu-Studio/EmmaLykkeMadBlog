@@ -8,7 +8,7 @@
 <PageTitle>Opskrifter – Emma Lykke</PageTitle>
 <HeadContent>
     <meta name="description" content="Find sunde, nærende opskrifter fra Emma Lykke, autoriseret klinisk diætist. Søg, filtrer og sortér." />
-    @if (search is not null || (list?.Page ?? 1) > 1)
+    @if (search is not null || selectedTags.Length > 0 || invalidTagSelection || (list?.Page ?? 1) > 1)
     {
         <meta name="robots" content="noindex, follow" />
     }
@@ -31,7 +31,7 @@
             <label class="op-field op-search">
                 <span class="op-label">Søg</span>
                 <input type="search" name="q" value="@search" maxlength="100"
-                       placeholder="Søg i titler og ingredienser" autocomplete="off" />
+                       placeholder="Søg efter opskrifter" autocomplete="off" />
             </label>
 
             <label class="op-field">
@@ -49,8 +49,145 @@
                 <input type="hidden" name="kategori" value="@category" />
             }
 
+            @if (taxonomyAvailable &&
+                (availableTags.Count > 0 || selectedTags.Length > 0))
+            {
+                <div class="rt-filter-control">
+
+                    <button type="button"
+                            class="rt-trigger rt-filter-trigger"
+                            data-rt-trigger
+                            popovertarget="public-tag-filter"
+                            aria-controls="public-tag-filter"
+                            aria-expanded="false">
+
+                        <svg width="18"
+                             height="18"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.6"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             aria-hidden="true">
+                            <path d="M20 13.5 13.5 20a2 2 0 0 1-2.8 0L3 12.3V3h9.3l7.7 7.7a2 2 0 0 1 0 2.8Z" />
+                            <circle cx="7.5" cy="7.5" r="1" />
+                        </svg>
+
+                        <span>Tags</span>
+
+                        @if (selectedTags.Length > 0)
+                        {
+                            <span>(@selectedTags.Length)</span>
+                        }
+
+                    </button>
+
+                    <div id="public-tag-filter"
+                         class="rt-popover rt-filter-popover"
+                         popover="auto"
+                         data-rt-panel
+                         role="group"
+                         aria-label="Filtrér efter tags">
+
+                        <div class="rt-chips">
+
+                            @foreach (var tag in availableTags)
+                            {
+                                <label class="rt-filter-option">
+                                    <input type="checkbox"
+                                           name="tag"
+                                           value="@tag.Slug"
+                                           checked="@selectedTags.Contains(tag.Slug)" />
+
+                                    <span class="rt-chip">
+                                        @tag.Name
+                                    </span>
+                                </label>
+                            }
+
+                            @foreach (var slug in selectedTags.Where(
+                                slug => !availableTags.Any(
+                                    item => item.Slug == slug)))
+                            {
+                                <label class="rt-filter-option">
+                                    <input type="checkbox"
+                                           name="tag"
+                                           value="@slug"
+                                           checked />
+
+                                    <span class="rt-chip">
+                                        @slug
+                                    </span>
+                                </label>
+                            }
+
+                        </div>
+
+                        <div class="rt-filter-actions">
+
+                            <button type="button"
+                                    class="rt-reset"
+                                    data-rt-reset>
+                                Nulstil
+                            </button>
+
+                            <button type="submit"
+                                    class="rt-apply">
+                                Vis opskrifter
+                            </button>
+
+                        </div>
+
+                    </div>
+                </div>
+            }
+            else
+            {
+                @foreach (var slug in selectedTags)
+                {
+                    <input type="hidden"
+                           name="tag"
+                           value="@slug" />
+                }
+            }
+
             <button type="submit">Søg</button>
         </form>
+
+        @if (selectedTags.Length > 0)
+        {
+            <div class="rt-selected" aria-label="Valgte tags">
+
+                <div class="rt-chips">
+                    @foreach (var slug in selectedTags)
+                    {
+                        var name = availableTags
+                            .FirstOrDefault(t => t.Slug == slug)
+                            ?.Name ?? slug;
+
+                        var remaining = selectedTags
+                            .Where(t => t != slug)
+                            .ToArray();
+
+                        <a class="rt-chip rt-active-chip"
+                           href="@Url(search, category, sortParam, 1, remaining)"
+                           aria-label="@($"Fjern filter: {name}")">
+
+                            @name
+                            <span aria-hidden="true">×</span>
+
+                        </a>
+                    }
+
+                    <a class="rt-clear-link"
+                       href="@Url(search, category, sortParam, 1, Array.Empty<string>())">
+                        Nulstil tags
+                    </a>
+                </div>
+
+            </div>
+        }
 
         <nav class="op-categories" aria-label="Kategorier">
             <ul>
@@ -110,14 +247,27 @@
     else
     {
         <section class="op-notice" role="status">
-            <p>Opskrifterne kan ikke hentes lige nu. Prøv igen om lidt.</p>
+            @if (invalidTagSelection)
+            {
+                <p>
+                    De valgte tags er ugyldige.
+                    <a href="/opskrifter">Vis alle opskrifter</a>
+                </p>
+            }
+            else
+            {
+                <p>Opskrifterne kan ikke hentes lige nu. Prøv igen om lidt.</p>
+            }
         </section>
     }
+
+    <RecipeTagDiscovery Tags="discoveryTags" />
 
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+    [SupplyParameterFromQuery(Name = "tag")] public string[]? Tag { get; set; }
     [SupplyParameterFromQuery(Name = "kategori")] public string? Category { get; set; }
     [SupplyParameterFromQuery(Name = "sorter")] public string? Sort { get; set; }
     [SupplyParameterFromQuery(Name = "side")] public int? Page { get; set; }
@@ -135,6 +285,16 @@
     ];
 
     private RecipeListResponse? list;
+
+    private string[] selectedTags = [];
+
+    private IReadOnlyList<PublicRecipeTagResponse> availableTags = [];
+
+    private IReadOnlyList<RecipeTagResponse> discoveryTags = [];
+
+    private bool taxonomyAvailable;
+
+    private bool invalidTagSelection;
     private string? search;
     private string? category;
     private string? sortParam;
@@ -145,6 +305,44 @@
         search = Clean(Search, 100);
         category = Clean(Category, 100)?.ToLowerInvariant();
 
+        var requestedTags = Tag ?? Array.Empty<string>();
+
+        invalidTagSelection =
+            requestedTags.Length > 100 ||
+            requestedTags.Any(slug =>
+                string.IsNullOrWhiteSpace(slug) ||
+                slug.Length > 100 ||
+                !System.Text.RegularExpressions.Regex.IsMatch(
+                    slug, "\\A[a-z0-9-]+\\z"));
+
+        selectedTags = invalidTagSelection
+            ? Array.Empty<string>()
+            : requestedTags
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+        var taxonomy = await RecipeApi.GetTaxonomyAsync(
+            CancellationToken.None);
+
+        taxonomyAvailable =
+            taxonomy.Status == ApiStatus.Ok &&
+            taxonomy.Value is not null;
+
+        availableTags = taxonomyAvailable
+            ? taxonomy.Value!.Tags
+            : Array.Empty<PublicRecipeTagResponse>();
+
+        discoveryTags = availableTags
+            .Select(t => new RecipeTagResponse(t.Name, t.Slug))
+            .ToArray();
+
+        // Malformed input must not silently broaden results.
+        if (invalidTagSelection)
+        {
+            list = null;
+            return;
+        }
+
         var option = SortOptions.FirstOrDefault(o => o.Key == Sort);
         if (option?.Sort == RecipeSort.Relevance && search is null) option = null; // relevance needs a search text
 
@@ -154,7 +352,13 @@
         // The API accepts pages 1 to 1000 and clamps pages past the end itself.
         var page = Math.Clamp(Page ?? 1, 1, 1000);
 
-        var result = await RecipeApi.GetListAsync(search, category, option?.Sort, page, CancellationToken.None);
+        var result = await RecipeApi.GetListAsync(
+            search,
+            category,
+            option?.Sort,
+            page,
+            CancellationToken.None,
+            selectedTags);
         list = result.Status == ApiStatus.Ok ? result.Value : null;
     }
 
@@ -176,12 +380,22 @@
     }
 
     // Every value is escaped, so nothing typed into the address can change the link's structure.
-    private static string Url(string? search, string? category, string? sort, int page)
+    private string Url(
+        string? search,
+        string? category,
+        string? sort,
+        int page,
+        IReadOnlyList<string>? tags = null)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(search)) parts.Add($"q={Uri.EscapeDataString(search)}");
         if (!string.IsNullOrWhiteSpace(category)) parts.Add($"kategori={Uri.EscapeDataString(category)}");
         if (!string.IsNullOrWhiteSpace(sort)) parts.Add($"sorter={Uri.EscapeDataString(sort)}");
+        foreach (var tag in tags ?? selectedTags)
+        {
+            parts.Add($"tag={Uri.EscapeDataString(tag)}");
+        }
+
         if (page > 1) parts.Add($"side={page}");
 
         return parts.Count == 0 ? "/opskrifter" : "/opskrifter?" + string.Join('&', parts);

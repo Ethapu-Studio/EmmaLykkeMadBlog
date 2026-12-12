@@ -107,7 +107,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await RecipeApi.GetHomeAsync(
+        var result = await RecipeApi.GetTaxonomyAsync(
             CancellationToken.None);
 
         if (result.Status != ApiStatus.Ok ||
