@@ -34,7 +34,9 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
     public async Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct) =>
         await db.Category
             .AsNoTracking()
-            .OrderBy(c => c.Name)
+            .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Name)
+            .ThenBy(c => c.Id)
             .Select(c => new AdminCategoryResponse(c.Name, c.Slug))
             .ToListAsync(ct);
 

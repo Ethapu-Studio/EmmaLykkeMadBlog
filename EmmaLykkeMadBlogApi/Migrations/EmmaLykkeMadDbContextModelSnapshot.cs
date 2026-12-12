@@ -137,6 +137,10 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("slug");
 
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
@@ -145,7 +149,10 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("category");
+                    b.ToTable("category", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_category_sort_order", "sort_order >= 0");
+                        });
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.PopularRecipe", b =>
@@ -741,7 +748,7 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Category", "Category")
                         .WithMany("Recipes")
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Category");

@@ -81,6 +81,19 @@ builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(clie
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
+builder.Services.AddHttpClient<IAdminTaxonomyApiClient, AdminTaxonomyApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() =>
+    new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false
+    });
+
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -208,6 +221,7 @@ app.MapConsentEndpoints();
 app.MapPortraitEndpoints();
 app.MapRecipeCropEndpoints();
 app.MapWebsitePaletteEndpoints();
+app.MapTaxonomyEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

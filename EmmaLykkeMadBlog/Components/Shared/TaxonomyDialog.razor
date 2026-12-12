@@ -1,0 +1,365 @@
+<dialog class="auth-dialog taxonomy-dialog"
+        data-taxonomy-dialog
+        aria-labelledby="taxonomy-title">
+
+    <div class="auth-panel">
+
+        <button type="button"
+                class="auth-close"
+                data-taxonomy-close>
+            Luk
+        </button>
+
+        <p class="auth-kicker">Opskrifter</p>
+
+        <h2 id="taxonomy-title">
+            Administrer kategorier og tags
+        </h2>
+
+        <p class="auth-hint">
+            Opret, rediger og organisér hjemmesidens
+            kategorier og tags.
+        </p>
+
+        <form data-taxonomy-token hidden>
+            <AntiforgeryToken />
+        </form>
+
+        <div class="taxonomy-switch"
+             role="group"
+             aria-label="Vælg administrationstype">
+
+            <button type="button"
+                    data-taxonomy-view="categories"
+                    aria-pressed="true">
+                Kategorier
+            </button>
+
+            <button type="button"
+                    data-taxonomy-view="tags"
+                    aria-pressed="false">
+                Tags
+            </button>
+
+        </div>
+
+        <p class="taxonomy-description auth-hint"
+           data-taxonomy-description>
+        </p>
+
+        <form class="taxonomy-create"
+              data-taxonomy-create>
+
+            <div class="auth-field">
+                <label for="taxonomy-name"
+                       data-taxonomy-name-label>
+                    Ny kategori
+                </label>
+
+                <input type="text"
+                       id="taxonomy-name"
+                       name="Name"
+                       maxlength="100"
+                       autocomplete="off"
+                       required
+                       data-taxonomy-name />
+            </div>
+
+            <button type="submit"
+                    class="auth-btn"
+                    data-taxonomy-add>
+                Tilføj
+            </button>
+
+        </form>
+
+        <p class="auth-msg"
+           data-kind="error"
+           role="alert"
+           data-taxonomy-error
+           hidden>
+        </p>
+
+        <p class="auth-hint"
+           role="status"
+           aria-live="polite"
+           data-taxonomy-status>
+        </p>
+
+        <div class="taxonomy-items"
+             data-taxonomy-items
+             aria-label="Kategorier">
+        </div>
+
+        <div class="taxonomy-order-actions"
+             data-taxonomy-order-actions
+             hidden>
+
+            <button type="button"
+                    class="taxonomy-secondary"
+                    data-taxonomy-reset-order>
+                Annuller ændringer
+            </button>
+
+            <button type="button"
+                    class="auth-btn"
+                    data-taxonomy-save-order>
+                Gem rækkefølge
+            </button>
+
+        </div>
+
+        <section class="taxonomy-confirm"
+                 data-taxonomy-confirm
+                 aria-labelledby="taxonomy-confirm-title"
+                 hidden>
+
+            <h3 id="taxonomy-confirm-title">
+                Bekræft sletning
+            </h3>
+
+            <p data-taxonomy-confirm-text></p>
+
+            <div class="taxonomy-confirm-actions">
+
+                <button type="button"
+                        class="taxonomy-secondary"
+                        data-taxonomy-cancel-delete>
+                    Annuller
+                </button>
+
+                <button type="button"
+                        class="auth-btn"
+                        data-taxonomy-confirm-delete>
+                    Slet
+                </button>
+
+            </div>
+
+        </section>
+
+        <button type="button"
+                class="auth-link taxonomy-refresh"
+                data-taxonomy-refresh>
+            Opdatér liste
+        </button>
+
+    </div>
+
+</dialog>
+
+<style>
+    .taxonomy-dialog {
+        width: min(760px, calc(100vw - 2rem));
+        max-width: 760px;
+        max-height: calc(100dvh - 2rem);
+        overflow-y: auto;
+    }
+
+    .taxonomy-dialog .auth-panel {
+        width: 100%;
+        max-width: none;
+    }
+
+    .taxonomy-dialog [hidden] {
+        display: none !important;
+    }
+
+    .taxonomy-dialog .taxonomy-switch {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 1.25rem 0 .75rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .taxonomy-dialog .taxonomy-switch button {
+        min-height: 44px;
+        padding: .65rem .75rem;
+        border: 0;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .taxonomy-dialog .taxonomy-switch button[aria-pressed="true"] {
+        background: var(--color-primary);
+        color: #fff;
+    }
+
+    .taxonomy-dialog .taxonomy-description {
+        margin-bottom: 1rem;
+    }
+
+    .taxonomy-dialog .taxonomy-create {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: .75rem;
+        margin: 1rem 0;
+    }
+
+    .taxonomy-dialog .taxonomy-create .auth-field {
+        min-width: 0;
+        margin: 0;
+    }
+
+    .taxonomy-dialog .taxonomy-create .auth-btn {
+        width: auto;
+        min-height: 44px;
+        margin: 0;
+    }
+
+    .taxonomy-dialog .taxonomy-items {
+        border-top: 1px solid var(--color-border);
+    }
+
+    .taxonomy-dialog .taxonomy-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: .75rem;
+        align-items: center;
+        padding: .85rem 0;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .taxonomy-dialog .taxonomy-item-info {
+        display: grid;
+        gap: .2rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .taxonomy-dialog .taxonomy-item-name {
+        font-family: var(--font-heading);
+        color: var(--color-primary);
+        font-size: 1.15rem;
+    }
+
+    .taxonomy-dialog .taxonomy-item-count {
+        color: var(--color-muted);
+        font-size: .8rem;
+    }
+
+    .taxonomy-dialog .taxonomy-item-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .35rem;
+    }
+
+    .taxonomy-dialog .taxonomy-secondary,
+    .taxonomy-dialog .taxonomy-row-button {
+        min-height: 44px;
+        padding: .5rem .65rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .8rem;
+        cursor: pointer;
+    }
+
+    .taxonomy-dialog .taxonomy-row-button:hover:not(:disabled),
+    .taxonomy-dialog .taxonomy-secondary:hover:not(:disabled) {
+        background: var(--color-bg);
+        border-color: var(--color-primary);
+    }
+
+    .taxonomy-dialog button:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+    .taxonomy-dialog .taxonomy-row-button[data-direction] {
+        min-width: 44px;
+        font-size: 1.1rem;
+    }
+
+    .taxonomy-dialog .taxonomy-rename {
+        display: grid;
+        gap: .5rem;
+        grid-column: 1 / -1;
+    }
+
+    .taxonomy-dialog .taxonomy-rename input {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        padding: .6rem .75rem;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+    }
+
+    .taxonomy-dialog .taxonomy-rename-actions,
+    .taxonomy-dialog .taxonomy-order-actions,
+    .taxonomy-dialog .taxonomy-confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .75rem;
+    }
+
+    .taxonomy-dialog .taxonomy-order-actions {
+        margin-top: 1rem;
+    }
+
+    .taxonomy-dialog .taxonomy-confirm {
+        padding: 1rem;
+        margin-top: 1rem;
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+    }
+
+    .taxonomy-dialog .taxonomy-confirm h3 {
+        font-size: 1.1rem;
+        color: var(--color-primary);
+    }
+
+    .taxonomy-dialog .taxonomy-order-actions .auth-btn,
+    .taxonomy-dialog .taxonomy-confirm-actions .auth-btn {
+        width: auto;
+        min-height: 44px;
+        margin: 0;
+    }
+
+    .taxonomy-dialog .taxonomy-refresh {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin-top: 1rem;
+    }
+
+    .taxonomy-dialog button:focus-visible,
+    .taxonomy-dialog input:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    @@media (max-width: 560px) {
+        .taxonomy-dialog .taxonomy-row {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .taxonomy-dialog .taxonomy-item-actions {
+            justify-content: flex-start;
+        }
+
+        .taxonomy-dialog .taxonomy-order-actions {
+            justify-content: stretch;
+        }
+
+        .taxonomy-dialog .taxonomy-order-actions button {
+            flex: 1 1 auto;
+        }
+    }
+</style>

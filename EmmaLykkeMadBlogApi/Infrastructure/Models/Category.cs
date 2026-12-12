@@ -24,6 +24,9 @@ namespace EmmaLykkeMadBlog.Infrastructure.Models
         [Column("slug")]
         public string Slug { get; set; } = null!;
 
+        [Column("sort_order")]
+        public int SortOrder { get; set; }
+
         public List<Recipe> Recipes { get; set; } = new();
     }
 }

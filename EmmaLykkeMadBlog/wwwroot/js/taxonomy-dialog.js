@@ -1,0 +1,872 @@
+(() => {
+    "use strict";
+
+    const initialized = new WeakMap();
+
+    function initialize(dialog) {
+        if (initialized.has(dialog))
+            return initialized.get(dialog);
+
+        const find = selector => dialog.querySelector(selector);
+
+        const tokenForm = find("[data-taxonomy-token]");
+        const createForm = find("[data-taxonomy-create]");
+        const nameInput = find("[data-taxonomy-name]");
+        const nameLabel = find("[data-taxonomy-name-label]");
+        const description = find("[data-taxonomy-description]");
+        const itemsElement = find("[data-taxonomy-items]");
+        const statusElement = find("[data-taxonomy-status]");
+        const errorElement = find("[data-taxonomy-error]");
+
+        const orderActions = find("[data-taxonomy-order-actions]");
+        const saveOrder = find("[data-taxonomy-save-order]");
+        const resetOrder = find("[data-taxonomy-reset-order]");
+
+        const confirmPanel = find("[data-taxonomy-confirm]");
+        const confirmText = find("[data-taxonomy-confirm-text]");
+        const confirmDelete = find("[data-taxonomy-confirm-delete]");
+        const cancelDelete = find("[data-taxonomy-cancel-delete]");
+
+        const refreshButton = find("[data-taxonomy-refresh]");
+        const viewButtons = [...dialog.querySelectorAll(
+            "[data-taxonomy-view]"
+        )];
+
+        let categories = [];
+        let tags = [];
+        let originalOrder = [];
+
+        let view = "categories";
+        let busy = false;
+        let loaded = false;
+        let requiresRefresh = false;
+        let changed = false;
+        let editing = null;
+        let pendingDelete = null;
+        let trigger = null;
+
+        const currentItems = () =>
+            view === "categories" ? categories : tags;
+
+        const singular = () =>
+            view === "categories" ? "kategori" : "tag";
+
+        const currentOrder = () =>
+            categories.map(item => item.id);
+
+        function orderChanged() {
+            const ids = currentOrder();
+
+            return ids.length !== originalOrder.length ||
+                ids.some((id, index) => id !== originalOrder[index]);
+        }
+
+        function showError(message = "") {
+            errorElement.textContent = message;
+            errorElement.hidden = !message;
+        }
+
+        function showStatus(message = "") {
+            statusElement.textContent = message;
+        }
+
+        function makeButton(text, handler, label = text) {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "taxonomy-row-button";
+            button.textContent = text;
+            button.setAttribute("aria-label", label);
+            button.addEventListener("click", handler);
+
+            return button;
+        }
+
+        function setBusy(value) {
+            busy = value;
+            dialog.setAttribute("aria-busy", String(value));
+            render();
+        }
+
+        function render() {
+            const categoryView = view === "categories";
+            const unsaved = orderChanged();
+
+            viewButtons.forEach(button => {
+                button.setAttribute(
+                    "aria-pressed",
+                    String(button.dataset.taxonomyView === view)
+                );
+
+                button.disabled = busy || !!pendingDelete;
+            });
+
+            nameLabel.textContent =
+                categoryView ? "Ny kategori" : "Nyt tag";
+
+            description.textContent = categoryView
+                ? "Rækkefølgen bestemmer, hvilke kategorier der vises først på forsiden."
+                : "Tags kan bruges til at beskrive og finde opskrifter.";
+
+            itemsElement.setAttribute(
+                "aria-label",
+                categoryView ? "Kategorier" : "Tags"
+            );
+
+            nameInput.disabled = busy ||
+                !loaded ||
+                requiresRefresh ||
+                unsaved ||
+                !!editing ||
+                !!pendingDelete;
+
+            find("[data-taxonomy-add]").disabled =
+                nameInput.disabled;
+
+            refreshButton.disabled =
+                busy || !!pendingDelete;
+
+            orderActions.hidden = !categoryView || !unsaved;
+
+            saveOrder.disabled =
+                busy || requiresRefresh || !loaded;
+
+            resetOrder.disabled = busy;
+
+            confirmPanel.hidden = !pendingDelete;
+            confirmDelete.disabled = busy || requiresRefresh;
+            cancelDelete.disabled = busy;
+
+            itemsElement.replaceChildren();
+
+            if (!loaded) return;
+
+            const items = currentItems();
+
+            if (items.length === 0) {
+                const empty = document.createElement("p");
+
+                empty.className = "auth-hint";
+                empty.textContent = categoryView
+                    ? "Der er endnu ingen kategorier."
+                    : "Der er endnu ingen tags.";
+
+                itemsElement.append(empty);
+                return;
+            }
+
+            items.forEach((item, index) => {
+                itemsElement.append(
+                    renderItem(item, index, items.length)
+                );
+            });
+        }
+
+        function renderItem(item, index, count) {
+            const row = document.createElement("div");
+
+            row.className = "taxonomy-row";
+            row.dataset.taxonomyId = String(item.id);
+
+            const info = document.createElement("div");
+            info.className = "taxonomy-item-info";
+
+            const name = document.createElement("span");
+            name.className = "taxonomy-item-name";
+            name.textContent = item.name;
+
+            const countText = document.createElement("span");
+            countText.className = "taxonomy-item-count";
+
+            const total = item.recipeCount;
+            const published = item.publishedRecipeCount;
+
+            countText.textContent =
+                `${total} ${total === 1 ? "opskrift" : "opskrifter"}` +
+                ` · ${published} udgivet`;
+
+            info.append(name, countText);
+
+            const actions = document.createElement("div");
+            actions.className = "taxonomy-item-actions";
+
+            const blocked =
+                busy ||
+                requiresRefresh ||
+                !!pendingDelete ||
+                !!editing;
+
+            if (view === "categories") {
+                const up = makeButton(
+                    "↑",
+                    () => moveCategory(index, -1),
+                    `Flyt ${item.name} op`
+                );
+
+                const down = makeButton(
+                    "↓",
+                    () => moveCategory(index, 1),
+                    `Flyt ${item.name} ned`
+                );
+
+                up.dataset.direction = "up";
+                down.dataset.direction = "down";
+
+                up.disabled = blocked || index === 0;
+
+                down.disabled =
+                    blocked || index === count - 1;
+
+                actions.append(up, down);
+            }
+
+            const rename = makeButton(
+                "Rediger",
+                () => beginRename(item),
+                `Rediger ${item.name}`
+            );
+
+            rename.disabled = blocked || orderChanged();
+
+            const remove = makeButton(
+                "Slet",
+                () => beginDelete(item),
+                `Slet ${item.name}`
+            );
+
+            const categoryInUse =
+                view === "categories" && item.recipeCount > 0;
+
+            remove.disabled =
+                blocked || orderChanged() || categoryInUse;
+
+            if (categoryInUse) {
+                remove.title =
+                    "Kategorien bruges af opskrifter og kan ikke slettes.";
+
+                const explanation =
+                    document.createElement("span");
+
+                explanation.className = "taxonomy-item-count";
+                explanation.textContent = "Kan ikke slettes";
+
+                info.append(explanation);
+            }
+
+            actions.append(rename, remove);
+            row.append(info, actions);
+
+            if (editing?.id === item.id &&
+                editing?.view === view) {
+                row.append(renderRename(item));
+            }
+
+            return row;
+        }
+
+        function renderRename(item) {
+            const form = document.createElement("form");
+            form.className = "taxonomy-rename";
+
+            const label = document.createElement("label");
+            label.textContent = "Nyt navn";
+
+            const input = document.createElement("input");
+
+            input.type = "text";
+            input.required = true;
+            input.maxLength = 100;
+            input.autocomplete = "off";
+            input.value = editing.name;
+            input.disabled = busy;
+            input.id = `taxonomy-rename-${item.id}`;
+
+            label.htmlFor = input.id;
+
+            input.addEventListener("input", () => {
+                if (editing)
+                    editing.name = input.value;
+            });
+
+            const actions = document.createElement("div");
+            actions.className = "taxonomy-rename-actions";
+
+            const cancel = makeButton("Annuller", () => {
+                editing = null;
+                render();
+                focusRowButton(item.id, "Rediger");
+            });
+
+            cancel.disabled = busy;
+
+            const save = document.createElement("button");
+
+            save.type = "submit";
+            save.className = "taxonomy-row-button";
+            save.textContent = "Gem navn";
+            save.disabled = busy;
+
+            actions.append(cancel, save);
+            form.append(label, input, actions);
+
+            form.addEventListener("submit", async event => {
+                event.preventDefault();
+
+                if (busy || !editing) return;
+
+                const value = input.value.trim();
+
+                if (!value) {
+                    showError("Indtast et navn.");
+                    return;
+                }
+
+                const operation =
+                    view === "categories"
+                        ? "rename-category"
+                        : "rename-tag";
+
+                await mutate(operation, {
+                    Id: item.id,
+                    Name: value
+                }, "Navnet er gemt.", () => {
+                    focusRowButton(item.id, "Rediger");
+                });
+            });
+
+            return form;
+        }
+
+        function focusRowButton(id, text) {
+            const rows = [...itemsElement.children];
+
+            const row = rows.find(element =>
+                element.dataset.taxonomyId === String(id)
+            );
+
+            const button = row && [...row.querySelectorAll(
+                "button"
+            )].find(element =>
+                element.textContent === text &&
+                !element.disabled
+            );
+
+            (button || nameInput).focus({
+                preventScroll: true
+            });
+        }
+
+        function beginRename(item) {
+            if (busy || orderChanged() || requiresRefresh)
+                return;
+
+            showError();
+            showStatus();
+
+            editing = {
+                id: item.id,
+                view,
+                name: item.name
+            };
+
+            render();
+
+            itemsElement.querySelector(
+                ".taxonomy-rename input"
+            )?.focus();
+        }
+
+        function beginDelete(item) {
+            if (busy || orderChanged() || requiresRefresh)
+                return;
+
+            if (view === "categories" && item.recipeCount > 0)
+                return;
+
+            showError();
+            showStatus();
+
+            pendingDelete = {
+                id: item.id,
+                view,
+                name: item.name
+            };
+
+            if (view === "tags" && item.recipeCount > 0) {
+                confirmText.textContent =
+                    `Vil du slette tagget "${item.name}"? ` +
+                    `Det fjernes fra ${item.recipeCount} ` +
+                    `opskrifter. Opskrifterne slettes ikke.`;
+            } else {
+                confirmText.textContent =
+                    `Vil du slette "${item.name}"?`;
+            }
+
+            render();
+
+            cancelDelete.focus();
+
+            confirmPanel.scrollIntoView({
+                block: "nearest"
+            });
+        }
+
+        function moveCategory(index, direction) {
+            if (busy || requiresRefresh ||
+                editing || pendingDelete ||
+                view !== "categories")
+                return;
+
+            const target = index + direction;
+
+            if (target < 0 || target >= categories.length)
+                return;
+
+            const item = categories[index];
+
+            [categories[index], categories[target]] =
+                [categories[target], categories[index]];
+
+            showError();
+
+            showStatus(
+                `${item.name} er flyttet til plads ${target + 1}. ` +
+                "Husk at gemme rækkefølgen."
+            );
+
+            render();
+
+            const row = [...itemsElement.children].find(
+                element => element.dataset.taxonomyId === String(item.id)
+            );
+
+            const preferred = direction < 0 ? "up" : "down";
+
+            const button = row?.querySelector(
+                `[data-direction="${preferred}"]:not(:disabled)`
+            ) || row?.querySelector("button:not(:disabled)");
+
+            (button || saveOrder).focus({
+                preventScroll: true
+            });
+        }
+
+        function discardOrder() {
+            const byId = new Map(
+                categories.map(item => [item.id, item])
+            );
+
+            categories = originalOrder
+                .map(id => byId.get(id))
+                .filter(Boolean);
+
+            showError();
+            showStatus("Ændringer i rækkefølgen er annulleret.");
+
+            render();
+        }
+
+        async function responseError(response) {
+            try {
+                const body = await response.json();
+
+                if (typeof body.message === "string")
+                    return body.message;
+            } catch {
+                // Use a controlled fallback.
+            }
+
+            if (response.status === 401 ||
+                response.status === 403)
+                return "Du har ikke adgang. Log ind igen.";
+
+            if (response.status === 429)
+                return "For mange forespørgsler. Prøv igen om lidt.";
+
+            return "Ændringen kunne ikke bekræftes. Opdatér listen.";
+        }
+
+        async function load() {
+            const response = await fetch("/admin/taxonomy", {
+                method: "GET",
+                credentials: "same-origin",
+                redirect: "error",
+                cache: "no-store",
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (response.status !== 200)
+                throw new Error(await responseError(response));
+
+            const data = await response.json();
+
+            if (!Array.isArray(data.categories) ||
+                !Array.isArray(data.tags))
+                throw new Error("Listen kunne ikke indlæses.");
+
+            categories = data.categories;
+            tags = data.tags;
+            originalOrder = currentOrder();
+
+            loaded = true;
+            requiresRefresh = false;
+        }
+
+        async function refresh() {
+            if (busy) return;
+
+            if (orderChanged() || editing) {
+                if (!window.confirm(
+                    "Vil du annullere dine ikke-gemte ændringer?"
+                ))
+                    return;
+            }
+
+            editing = null;
+            pendingDelete = null;
+
+            showError();
+            showStatus("Indlæser liste...");
+            setBusy(true);
+
+            try {
+                await load();
+                showStatus();
+            } catch (error) {
+                requiresRefresh = true;
+                showStatus();
+
+                showError(error.message ||
+                    "Listen kunne ikke indlæses.");
+            } finally {
+                setBusy(false);
+            }
+        }
+
+        async function mutate(
+            operation,
+            fields,
+            successMessage,
+            afterSuccess
+        ) {
+            if (busy || requiresRefresh) return;
+
+            showError();
+            showStatus("Gemmer ændringer...");
+
+            const data = new FormData(tokenForm);
+
+            for (const [key, value] of Object.entries(fields))
+                data.set(key, String(value));
+
+            setBusy(true);
+
+            let saved = false;
+
+            try {
+                const response = await fetch(
+                    `/admin/taxonomy/${operation}`,
+                    {
+                        method: "POST",
+                        credentials: "same-origin",
+                        redirect: "error",
+                        cache: "no-store",
+                        body: data,
+                        headers: {
+                            "Accept": "application/json"
+                        }
+                    }
+                );
+
+                if (response.status !== 204) {
+                    const message = await responseError(response);
+
+                    if (response.status === 409 ||
+                        response.status === 404 ||
+                        response.status >= 500) {
+                        requiresRefresh = true;
+                        changed = true;
+                        pendingDelete = null;
+                    }
+
+                    throw new Error(message);
+                }
+
+                saved = true;
+                changed = true;
+
+                editing = null;
+                pendingDelete = null;
+
+                if (operation.startsWith("create-"))
+                    nameInput.value = "";
+
+                // Reload authoritative server ordering and counts.
+                await load();
+
+                showStatus(successMessage);
+            } catch (error) {
+                if (saved) {
+                    requiresRefresh = true;
+
+                    showStatus("Ændringen er gemt.");
+
+                    showError(
+                        "Listen kunne ikke opdateres. " +
+                        "Tryk på Opdatér liste."
+                    );
+                } else {
+                    // A network failure may occur after a server commit.
+                    if (error instanceof TypeError) {
+                        requiresRefresh = true;
+                        changed = true;
+                        pendingDelete = null;
+                    }
+
+                    showStatus();
+
+                    showError(error.message ||
+                        "Ændringen kunne ikke bekræftes.");
+                }
+            } finally {
+                setBusy(false);
+
+                if (saved && !requiresRefresh)
+                    afterSuccess?.();
+                else if (requiresRefresh)
+                    refreshButton.focus();
+            }
+        }
+
+        createForm.addEventListener("submit", async event => {
+            event.preventDefault();
+
+            if (busy || !loaded || requiresRefresh ||
+                orderChanged() || editing || pendingDelete)
+                return;
+
+            const name = nameInput.value.trim();
+
+            if (!name) {
+                showError("Indtast et navn.");
+                nameInput.focus();
+                return;
+            }
+
+            const operation =
+                view === "categories"
+                    ? "create-category"
+                    : "create-tag";
+
+            await mutate(
+                operation,
+                { Name: name },
+                view === "categories"
+                    ? "Kategorien er oprettet."
+                    : "Tagget er oprettet.",
+                () => nameInput.focus()
+            );
+        });
+
+        viewButtons.forEach(button => {
+            button.addEventListener("click", () => {
+                if (busy || pendingDelete) return;
+
+                const next = button.dataset.taxonomyView;
+
+                if (next === view) return;
+
+                if (editing || orderChanged()) {
+                    if (!window.confirm(
+                        "Vil du annullere dine ikke-gemte ændringer?"
+                    ))
+                        return;
+                }
+
+                if (orderChanged())
+                    discardOrder();
+
+                editing = null;
+                view = next;
+
+                nameInput.value = "";
+
+                showError();
+                showStatus();
+
+                render();
+            });
+        });
+
+        saveOrder.addEventListener("click", async () => {
+            if (busy || !loaded ||
+                requiresRefresh || !orderChanged())
+                return;
+
+            await mutate(
+                "reorder-categories",
+                {
+                    CategoryIds: currentOrder().join(","),
+                    ExpectedCategoryIds: originalOrder.join(",")
+                },
+                "Rækkefølgen er gemt.",
+                () => nameInput.focus()
+            );
+        });
+
+        resetOrder.addEventListener("click", () => {
+            if (!busy) {
+                discardOrder();
+                nameInput.focus();
+            }
+        });
+
+        cancelDelete.addEventListener("click", () => {
+            if (busy) return;
+
+            const id = pendingDelete?.id;
+
+            pendingDelete = null;
+
+            render();
+
+            if (id)
+                focusRowButton(id, "Slet");
+        });
+
+        confirmDelete.addEventListener("click", async () => {
+            if (busy || !pendingDelete || requiresRefresh)
+                return;
+
+            const target = pendingDelete;
+
+            const operation =
+                target.view === "categories"
+                    ? "delete-category"
+                    : "delete-tag";
+
+            await mutate(
+                operation,
+                {
+                    Id: target.id,
+                    ConfirmRemoveAssociations: "true"
+                },
+                target.view === "categories"
+                    ? "Kategorien er slettet."
+                    : "Tagget er slettet.",
+                () => nameInput.focus()
+            );
+        });
+
+        refreshButton.addEventListener("click", refresh);
+
+        function close() {
+            if (busy) return;
+
+            if (orderChanged() || editing) {
+                if (!window.confirm(
+                    "Vil du lukke uden at gemme dine ændringer?"
+                ))
+                    return;
+            }
+
+            dialog.close();
+        }
+
+        find("[data-taxonomy-close]")
+            .addEventListener("click", close);
+
+        dialog.addEventListener("cancel", event => {
+            event.preventDefault();
+
+            if (pendingDelete && !busy) {
+                cancelDelete.click();
+                return;
+            }
+
+            close();
+        });
+
+        dialog.addEventListener("close", () => {
+            if (changed) {
+                // Refresh public category names and ordering.
+                window.location.reload();
+                return;
+            }
+
+            const account = trigger?.closest("details");
+
+            if (account) {
+                account.querySelector("summary")?.focus();
+            } else {
+                trigger?.focus();
+            }
+        });
+
+        async function open(source) {
+            if (dialog.open || busy) return;
+
+            trigger = source;
+            changed = false;
+            loaded = false;
+            requiresRefresh = false;
+
+            categories = [];
+            tags = [];
+            originalOrder = [];
+
+            editing = null;
+            pendingDelete = null;
+            view = "categories";
+
+            nameInput.value = "";
+
+            showError();
+            showStatus();
+
+            render();
+
+            dialog.showModal();
+
+            await refresh();
+
+            if (loaded && !requiresRefresh)
+                nameInput.focus();
+        }
+
+        const controller = { open };
+
+        initialized.set(dialog, controller);
+
+        return controller;
+    }
+
+    // Delegation also supports Blazor enhanced navigation.
+    document.addEventListener("click", event => {
+        if (!(event.target instanceof Element))
+            return;
+
+        const trigger = event.target.closest(
+            "[data-taxonomy-open]"
+        );
+
+        if (!trigger) return;
+
+        const dialog = document.querySelector(
+            "[data-taxonomy-dialog]"
+        );
+
+        if (!dialog || dialog.open) return;
+
+        event.preventDefault();
+
+        const account = trigger.closest("details");
+
+        if (account)
+            account.open = false;
+
+        initialize(dialog).open(trigger);
+    });
+})();

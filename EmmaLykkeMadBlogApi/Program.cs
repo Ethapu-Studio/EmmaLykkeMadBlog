@@ -154,6 +154,8 @@ builder.Services.AddScoped<IPopularRecipeRepository, PopularRecipeRepository>();
 builder.Services.AddHostedService<PopularRecipeJob>();
 builder.Services.AddScoped<IAdminRecipeService, AdminRecipeService>();
 builder.Services.AddScoped<IAdminRecipeRepository, AdminRecipeRepository>();
+builder.Services.AddScoped<IAdminTaxonomyRepository, AdminTaxonomyRepository>();
+builder.Services.AddScoped<IAdminTaxonomyService, AdminTaxonomyService>();
 
 // Recipe images: where they are stored, how they are checked, and the service behind the image endpoints.
 builder.Services.Configure<MediaOptions>(builder.Configuration.GetSection(MediaOptions.SectionName));

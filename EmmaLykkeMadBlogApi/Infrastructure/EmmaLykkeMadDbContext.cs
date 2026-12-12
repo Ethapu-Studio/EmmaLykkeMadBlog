@@ -28,6 +28,18 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<Category>()
+            .ToTable("category", table =>
+                table.HasCheckConstraint(
+                    "CK_category_sort_order",
+                    "sort_order >= 0"));
+
+        modelBuilder.Entity<Recipe>()
+            .HasOne(r => r.Category)
+            .WithMany(c => c.Recipes)
+            .HasForeignKey(r => r.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<WebsiteSettings>()
             .ToTable("website_settings", table =>
                 table.HasCheckConstraint(

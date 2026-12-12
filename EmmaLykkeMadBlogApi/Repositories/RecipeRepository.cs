@@ -40,7 +40,9 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
         await db.Category
             .AsNoTracking()
             .Where(c => c.Recipes.Any(r => r.IsPublished))
-            .OrderBy(c => c.Name)
+            .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Name)
+            .ThenBy(c => c.Id)
             .Select(c => new RecipeCategoryResponse(c.Name, c.Slug, c.Recipes.Count(r => r.IsPublished)))
             .ToListAsync(ct);
     
