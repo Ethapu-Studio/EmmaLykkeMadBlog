@@ -531,7 +531,25 @@
 
     @@media (max-width: 600px) {
         .admin-blog {
-            padding: 1.5rem 0 3rem;
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 100%;
+            padding: 1.5rem 1rem 3rem;
+        }
+
+        .admin-blog .ab-list,
+        .admin-blog .ab-message,
+        .admin-blog .ab-empty,
+        .admin-blog .ab-overview {
+            box-sizing: border-box;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .admin-blog .ab-header,
+        .admin-blog .ab-date,
+        .admin-blog .ab-draft-note {
+            overflow-wrap: anywhere;
         }
 
         .admin-blog .ab-header {

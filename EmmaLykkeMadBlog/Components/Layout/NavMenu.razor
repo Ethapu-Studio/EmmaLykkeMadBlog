@@ -64,7 +64,13 @@
                             </li>
                             <AuthorizeView Roles="Admin" Context="admin">
                                 <li><a href="/admin/opskrift/ny">Tilføj opskrift</a></li>
-                                <li><a href="/admin/blog">Administrer blogindlæg</a></li>
+                                <li>
+                                    <button type="button"
+                                            data-draft-manager-open
+                                            aria-haspopup="dialog">
+                                        Administrer kladder
+                                    </button>
+                                </li>
                                 <li>
                                     <button type="button" data-portrait-open>
                                         Skift profilbillede
@@ -99,6 +105,7 @@
         <EmmaLykkeMadBlog.Components.Shared.OwnerPortraitDialog />
         <EmmaLykkeMadBlog.Components.Shared.WebsitePaletteDialog />
         <EmmaLykkeMadBlog.Components.Shared.TaxonomyDialog />
+        <EmmaLykkeMadBlog.Components.Shared.DraftManagerDialog />
     </Authorized>
 </AuthorizeView>
 

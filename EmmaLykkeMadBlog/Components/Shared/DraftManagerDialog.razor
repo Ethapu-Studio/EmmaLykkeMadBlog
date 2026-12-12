@@ -1,0 +1,535 @@
+<dialog id="draft-manager-dialog"
+        class="dm-dialog"
+        aria-labelledby="dm-title"
+        aria-describedby="dm-description">
+
+    <div class="dm-panel">
+        <header class="dm-header">
+            <div class="dm-heading">
+                <h2 id="dm-title">
+                    Administrer kladder
+                </h2>
+
+                <p id="dm-description">
+                    Fortsæt arbejdet med dine ikke-udgivne
+                    opskrifter og blogindlæg.
+                </p>
+            </div>
+
+            <button type="button"
+                    class="dm-close"
+                    data-dm-close
+                    aria-label="Luk kladder">
+                <svg viewBox="0 0 24 24"
+                     width="22"
+                     height="22"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+            </button>
+        </header>
+
+        <div class="dm-controls">
+            <div class="dm-filters"
+                 role="group"
+                 aria-label="Filtrer kladder">
+
+                <button type="button"
+                        data-dm-kind="all"
+                        aria-pressed="true">
+                    Alle
+                    <span data-dm-count="all"></span>
+                </button>
+
+                <button type="button"
+                        data-dm-kind="recipe"
+                        aria-pressed="false">
+                    Opskrifter
+                    <span data-dm-count="recipe"></span>
+                </button>
+
+                <button type="button"
+                        data-dm-kind="blog"
+                        aria-pressed="false">
+                    Blog
+                    <span data-dm-count="blog"></span>
+                </button>
+            </div>
+
+            <label class="dm-search-label"
+                   for="dm-search">
+                Søg i kladder
+            </label>
+
+            <div class="dm-search-wrap">
+                <svg viewBox="0 0 24 24"
+                     width="19"
+                     height="19"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     stroke-linecap="round"
+                     aria-hidden="true">
+                    <circle cx="10.5"
+                            cy="10.5"
+                            r="6.5" />
+                    <path d="M16 16l5 5" />
+                </svg>
+
+                <input id="dm-search"
+                       type="search"
+                       maxlength="200"
+                       autocomplete="off"
+                       placeholder="Søg efter titel..."
+                       data-dm-search />
+            </div>
+        </div>
+
+        <div class="dm-content"
+             data-dm-content
+             aria-busy="false">
+
+            <p class="dm-message"
+               data-dm-message
+               role="status"
+               aria-live="polite">
+            </p>
+
+            <button type="button"
+                    class="dm-retry"
+                    data-dm-retry
+                    hidden>
+                Prøv igen
+            </button>
+
+            <div class="dm-list"
+                 data-dm-list
+                 role="list"
+                 aria-label="Gemte kladder">
+            </div>
+        </div>
+
+        <footer class="dm-footer">
+            <p class="dm-summary"
+               data-dm-summary
+               aria-live="polite">
+            </p>
+
+            <nav class="dm-pagination"
+                 aria-label="Sider med kladder"
+                 data-dm-pagination
+                 hidden>
+
+                <button type="button"
+                        data-dm-previous>
+                    Forrige
+                </button>
+
+                <span data-dm-page></span>
+
+                <button type="button"
+                        data-dm-next>
+                    Næste
+                </button>
+            </nav>
+
+            <button type="button"
+                    class="dm-done"
+                    data-dm-close>
+                Luk
+            </button>
+        </footer>
+    </div>
+</dialog>
+
+<style>
+    .dm-dialog {
+        box-sizing: border-box;
+        width: min(680px, calc(100% - 32px));
+        max-width: calc(100% - 32px);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        padding: 0;
+        margin: auto;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: var(--color-surface);
+        color: inherit;
+        overflow: hidden;
+        box-shadow: var(--shadow-md);
+    }
+
+    .dm-dialog::backdrop {
+        background: rgba(0, 0, 0, .45);
+    }
+
+    .dm-dialog:not([open]),
+    .dm-dialog [hidden] {
+        display: none !important;
+    }
+
+    .dm-dialog .dm-panel {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        max-height: calc(100vh - 34px);
+        max-height: calc(100dvh - 34px);
+        min-width: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .dm-dialog .dm-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.5rem 1.5rem 1rem;
+    }
+
+    .dm-dialog .dm-heading {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .dm-dialog h2 {
+        margin: 0 0 .55rem;
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: clamp(1.4rem, 4vw, 1.85rem);
+        color: var(--color-primary);
+        overflow-wrap: anywhere;
+    }
+
+    .dm-dialog .dm-heading p {
+        margin: 0;
+        font-size: .88rem;
+        line-height: 1.6;
+        color: var(--color-muted);
+    }
+
+    .dm-dialog button,
+    .dm-dialog a {
+        touch-action: manipulation;
+    }
+
+    .dm-dialog .dm-close {
+        flex: 0 0 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-primary);
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-close:hover {
+        background: var(--color-bg);
+    }
+
+    .dm-dialog .dm-controls {
+        padding: 0 1.5rem 1rem;
+        min-width: 0;
+    }
+
+    .dm-dialog .dm-filters {
+        display: grid;
+        grid-template-columns:
+            repeat(3, minmax(0, 1fr));
+        gap: 4px;
+        padding: 4px;
+        margin-bottom: 1rem;
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+    }
+
+    .dm-dialog .dm-filters button {
+        min-height: 44px;
+        min-width: 0;
+        padding: .5rem .3rem;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .82rem;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-filters button[aria-pressed="true"] {
+        background: var(--color-surface);
+        border-color: var(--color-border);
+    }
+
+    .dm-dialog .dm-filters button:hover {
+        border-color: var(--color-border);
+    }
+
+    .dm-dialog .dm-search-label {
+        display: block;
+        margin-bottom: .4rem;
+        color: var(--color-primary);
+        font-size: .8rem;
+        font-weight: 600;
+    }
+
+    .dm-dialog .dm-search-wrap {
+        display: flex;
+        align-items: center;
+        gap: .65rem;
+        box-sizing: border-box;
+        min-width: 0;
+        padding: 0 .8rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-muted);
+    }
+
+    .dm-dialog .dm-search-wrap svg {
+        flex-shrink: 0;
+    }
+
+    .dm-dialog input[type="search"] {
+        flex: 1;
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        padding: .65rem 0;
+        border: 0;
+        background: transparent;
+        color: var(--color-primary);
+        font: inherit;
+        font-size: 16px;
+    }
+
+    .dm-dialog .dm-content {
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 100px;
+        padding: 0 1.5rem;
+    }
+
+    .dm-dialog .dm-list {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .dm-dialog .dm-row {
+        display: grid;
+        grid-template-columns:
+            38px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .8rem;
+        min-width: 0;
+        padding: 1rem 0;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .dm-dialog .dm-item-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 4px;
+        background: var(--color-bg);
+        color: var(--color-primary);
+    }
+
+    .dm-dialog .dm-item-details {
+        min-width: 0;
+    }
+
+    .dm-dialog .dm-item-title {
+        margin: 0 0 .25rem;
+        color: var(--color-primary);
+        font-size: .94rem;
+        font-weight: 600;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    .dm-dialog .dm-item-meta {
+        margin: .15rem 0;
+        color: var(--color-muted);
+        font-size: .76rem;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+
+    .dm-dialog .dm-edit {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .35rem;
+        box-sizing: border-box;
+        min-width: 44px;
+        min-height: 44px;
+        padding: .5rem .65rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        text-decoration: none;
+        font: inherit;
+        font-size: .78rem;
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-edit:hover {
+        background: var(--color-bg);
+    }
+
+    .dm-dialog .dm-message {
+        margin: 0;
+        padding: 1.5rem .5rem;
+        text-align: center;
+        color: var(--color-muted);
+        font-size: .88rem;
+        line-height: 1.6;
+    }
+
+    .dm-dialog .dm-message:empty {
+        display: none;
+    }
+
+    .dm-dialog .dm-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+        margin-top: .5rem;
+        padding: 1rem 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .dm-dialog .dm-summary {
+        flex-basis: 100%;
+        margin: 0;
+        color: var(--color-muted);
+        font-size: .8rem;
+    }
+
+    .dm-dialog .dm-pagination {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .dm-dialog .dm-pagination span {
+        font-size: .76rem;
+        color: var(--color-muted);
+    }
+
+    .dm-dialog .dm-pagination button,
+    .dm-dialog .dm-retry,
+    .dm-dialog .dm-done {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: .55rem .85rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .8rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-done {
+        margin-left: auto;
+    }
+
+    .dm-dialog .dm-retry {
+        display: block;
+        margin: 0 auto 1.5rem;
+    }
+
+    .dm-dialog button:disabled {
+        opacity: .5;
+        cursor: default;
+    }
+
+    .dm-dialog button:focus-visible,
+    .dm-dialog a:focus-visible,
+    .dm-dialog input:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    body:has(.dm-dialog[open]) {
+        overflow: hidden;
+    }
+
+    @@media (max-width: 600px) {
+        .dm-dialog .dm-header {
+            padding: 1rem 1rem .75rem;
+            gap: .5rem;
+        }
+
+        .dm-dialog .dm-controls {
+            padding: 0 1rem .75rem;
+        }
+
+        .dm-dialog .dm-content {
+            padding: 0 1rem;
+        }
+
+        .dm-dialog .dm-footer {
+            padding: .75rem 1rem;
+        }
+
+        .dm-dialog .dm-row {
+            grid-template-columns:
+                30px minmax(0, 1fr) 44px;
+            gap: .55rem;
+        }
+
+        .dm-dialog .dm-item-icon {
+            width: 30px;
+            height: 34px;
+        }
+
+        .dm-dialog .dm-edit {
+            width: 44px;
+            padding: 0;
+        }
+
+        .dm-dialog .dm-edit-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        .dm-dialog .dm-pagination {
+            flex-basis: 100%;
+        }
+
+        .dm-dialog .dm-done {
+            width: 100%;
+        }
+    }
+</style>
