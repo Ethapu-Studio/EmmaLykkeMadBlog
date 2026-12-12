@@ -1,0 +1,561 @@
+@page "/admin/blog"
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Http
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+
+@inject IAdminBlogApiClient BlogApi
+
+<PageTitle>Administrer blogindlæg – Emma Lykke</PageTitle>
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+<section class="admin-blog" aria-labelledby="admin-blog-title">
+    <header class="ab-header">
+        <p class="ab-eyebrow">Administration</p>
+
+        <h1 id="admin-blog-title">
+            Blogindlæg
+        </h1>
+
+        <p class="ab-intro">
+            Her kan du administrere dine blogindlæg og faglige guides.
+        </p>
+    </header>
+
+    @if (Loading)
+    {
+        <div class="ab-message" role="status">
+            Henter blogindlæg...
+        </div>
+    }
+    else if (ErrorMessage is not null)
+    {
+        <div class="ab-message" role="alert">
+            <p>@ErrorMessage</p>
+
+            <a class="ab-secondary"
+               href="/admin/blog">
+                Prøv igen
+            </a>
+        </div>
+    }
+    else if (Listing is not null)
+    {
+        <div class="ab-overview">
+            <div class="ab-total">
+                <strong>@Listing.TotalCount</strong>
+
+                <span>
+                    @(Listing.TotalCount == 1
+                        ? "Blogindlæg"
+                        : "Blogindlæg i alt")
+                </span>
+            </div>
+
+            <div class="ab-legend">
+                <span class="ab-status ab-status-published">
+                    Udgivet
+                </span>
+
+                <span class="ab-status ab-status-draft">
+                    Kladde
+                </span>
+            </div>
+        </div>
+
+        @if (Listing.Items.Count == 0)
+        {
+            <div class="ab-empty">
+                <h2>Ingen blogindlæg endnu</h2>
+
+                <p>
+                    Dine blogindlæg og gemte kladder
+                    vil blive vist her.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="ab-list" aria-label="Blogindlæg">
+                @foreach (var article in Listing.Items)
+                {
+                    <article class="ab-row">
+                        <div class="ab-article">
+                            <h2>
+                                @(string.IsNullOrWhiteSpace(article.Title)
+                                    ? "Uden titel"
+                                    : article.Title)
+                            </h2>
+
+                            <p class="ab-date">
+                                Senest gemt:
+                                @FormatDate(article.UpdatedAt)
+                            </p>
+
+                            @if (article.PublishedAt is DateTime publishedAt)
+                            {
+                                <p class="ab-date">
+                                    Udgivet:
+                                    @FormatDate(publishedAt)
+                                </p>
+                            }
+                        </div>
+
+                        <div class="ab-statuses">
+                            @if (article.IsPublished)
+                            {
+                                <span class="ab-status ab-status-published">
+                                    Udgivet
+                                </span>
+
+                                @if (article.HasDraft)
+                                {
+                                    <span class="ab-draft-note">
+                                        Ikke-udgivne ændringer
+                                    </span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="ab-status ab-status-draft">
+                                    Kladde
+                                </span>
+                            }
+
+                            @if (article.IsFeatured &&
+                                 article.IsPublished)
+                            {
+                                <span class="ab-featured">
+                                    <span aria-hidden="true">☆</span>
+                                    Fremhævet
+                                </span>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+
+            @if (Listing.TotalPages > 1)
+            {
+                <nav class="ab-pagination"
+                     aria-label="Sider med blogindlæg">
+
+                    @if (Listing.Page > 1)
+                    {
+                        <a class="ab-secondary"
+                           href="@PageUrl(Listing.Page - 1)"
+                           rel="prev">
+                            Forrige
+                        </a>
+                    }
+
+                    <span class="ab-page-number"
+                          aria-current="page">
+                        Side @Listing.Page af @Listing.TotalPages
+                    </span>
+
+                    @if (Listing.Page < Listing.TotalPages)
+                    {
+                        <a class="ab-secondary"
+                           href="@PageUrl(Listing.Page + 1)"
+                           rel="next">
+                            Næste
+                        </a>
+                    }
+                </nav>
+            }
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 25;
+
+    private static readonly CultureInfo DanishCulture =
+        CultureInfo.GetCultureInfo("da-DK");
+
+    private static readonly TimeZoneInfo DanishTimeZone =
+        FindDanishTimeZone();
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "side")]
+    public int? RequestedPage { get; set; }
+
+    private AdminBlogArticleListResponse? Listing;
+
+    private string? ErrorMessage;
+
+    private bool Loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Loading = true;
+        Listing = null;
+        ErrorMessage = null;
+
+        var http = HttpContext;
+
+        try
+        {
+            if (http is null ||
+                http.User.Identity?.IsAuthenticated != true ||
+                !http.User.IsInRole("Admin"))
+            {
+                ErrorMessage =
+                    "Du har ikke adgang til denne side.";
+
+                return;
+            }
+
+            if (!http.Response.HasStarted)
+            {
+                http.Response.Headers["Cache-Control"] =
+                    "private, no-store, max-age=0";
+
+                http.Response.Headers["Pragma"] =
+                    "no-cache";
+
+                http.Response.Headers["X-Robots-Tag"] =
+                    "noindex, nofollow";
+            }
+
+            var token = await http.GetTokenAsync(
+                "access_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                ErrorMessage =
+                    "Din session er udløbet. Log ind igen.";
+
+                return;
+            }
+
+            var page = Math.Clamp(
+                RequestedPage ?? 1,
+                1,
+                10000);
+
+            var result = await BlogApi.GetArticlesAsync(
+                token,
+                page,
+                PageSize,
+                http.RequestAborted);
+
+            if (result.Status == ApiStatus.Ok &&
+                result.Value is not null)
+            {
+                Listing = result.Value;
+                return;
+            }
+
+            ErrorMessage = result.Status switch
+            {
+                ApiStatus.Denied =>
+                    "Du har ikke adgang, eller din session er udløbet.",
+
+                ApiStatus.Invalid =>
+                    "Den valgte side er ugyldig.",
+
+                _ =>
+                    "Blogindlæggene kunne ikke hentes. Prøv igen."
+            };
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private static string PageUrl(int page) =>
+        page <= 1
+            ? "/admin/blog"
+            : "/admin/blog?side=" +
+                page.ToString(
+                    CultureInfo.InvariantCulture);
+
+    private static string FormatDate(DateTime value)
+    {
+        var utc = value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+
+            DateTimeKind.Local =>
+                value.ToUniversalTime(),
+
+            _ => DateTime.SpecifyKind(
+                value,
+                DateTimeKind.Utc)
+        };
+
+        var local = TimeZoneInfo.ConvertTimeFromUtc(
+            utc,
+            DanishTimeZone);
+
+        return local.ToString(
+            "d. MMM yyyy 'kl.' HH.mm",
+            DanishCulture);
+    }
+
+    private static TimeZoneInfo FindDanishTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(
+                "Europe/Copenhagen");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(
+                "Romance Standard Time");
+        }
+    }
+}
+
+<style>
+    .admin-blog {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 2rem 0 4rem;
+        min-width: 0;
+    }
+
+    .admin-blog .ab-header {
+        margin-bottom: 2rem;
+    }
+
+    .admin-blog .ab-eyebrow {
+        margin: 0 0 .6rem;
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    .admin-blog h1 {
+        margin: 0 0 .8rem;
+        color: var(--color-primary);
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: clamp(2rem, 4vw, 2.8rem);
+    }
+
+    .admin-blog .ab-intro {
+        margin: 0;
+        color: var(--color-muted);
+        line-height: 1.65;
+    }
+
+    .admin-blog .ab-overview {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .admin-blog .ab-total {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: .75rem;
+    }
+
+    .admin-blog .ab-total strong {
+        color: var(--color-primary);
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: 2rem;
+        line-height: 1;
+    }
+
+    .admin-blog .ab-total span {
+        color: var(--color-muted);
+        font-size: .9rem;
+    }
+
+    .admin-blog .ab-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+
+    .admin-blog .ab-list {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+
+    .admin-blog .ab-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 1.5rem;
+        padding: 1.4rem 1.5rem;
+    }
+
+    .admin-blog .ab-row + .ab-row {
+        border-top: 1px solid var(--color-border);
+    }
+
+    .admin-blog .ab-article {
+        min-width: 0;
+    }
+
+    .admin-blog .ab-article h2 {
+        margin: 0 0 .5rem;
+        color: var(--color-primary);
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: 1.3rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-blog .ab-date {
+        margin: .2rem 0;
+        color: var(--color-muted);
+        font-size: .82rem;
+        line-height: 1.5;
+    }
+
+    .admin-blog .ab-statuses {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: .45rem;
+    }
+
+    .admin-blog .ab-status {
+        display: inline-flex;
+        align-items: center;
+        padding: .35rem .75rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        font-size: .75rem;
+        font-weight: 600;
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+
+    .admin-blog .ab-status-published {
+        color: var(--color-primary);
+        background: var(--color-bg);
+    }
+
+    .admin-blog .ab-status-draft {
+        color: var(--color-muted);
+        background: var(--color-surface);
+    }
+
+    .admin-blog .ab-featured,
+    .admin-blog .ab-draft-note {
+        color: var(--color-muted);
+        font-size: .78rem;
+    }
+
+    .admin-blog .ab-featured {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+    }
+
+    .admin-blog .ab-message,
+    .admin-blog .ab-empty {
+        padding: 2rem 1.5rem;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        text-align: center;
+    }
+
+    .admin-blog .ab-empty h2 {
+        color: var(--color-primary);
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: 1.5rem;
+        margin: 0 0 .75rem;
+    }
+
+    .admin-blog .ab-empty p {
+        color: var(--color-muted);
+        margin: 0;
+        line-height: 1.6;
+    }
+
+    .admin-blog .ab-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: .65rem 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        text-decoration: none;
+        font-size: .85rem;
+        font-weight: 600;
+    }
+
+    .admin-blog .ab-secondary:hover {
+        background: var(--color-bg);
+    }
+
+    .admin-blog .ab-secondary:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    .admin-blog .ab-pagination {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: .75rem;
+        margin-top: 1.5rem;
+    }
+
+    .admin-blog .ab-page-number {
+        color: var(--color-muted);
+        font-size: .85rem;
+    }
+
+    @@media (max-width: 600px) {
+        .admin-blog {
+            padding: 1.5rem 0 3rem;
+        }
+
+        .admin-blog .ab-header {
+            margin-bottom: 1.5rem;
+        }
+
+        .admin-blog .ab-row {
+            grid-template-columns: minmax(0, 1fr);
+            gap: .8rem;
+            padding: 1.1rem;
+        }
+
+        .admin-blog .ab-statuses {
+            flex-direction: row;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .admin-blog .ab-article h2 {
+            font-size: 1.15rem;
+        }
+
+        .admin-blog .ab-legend {
+            display: none;
+        }
+    }
+</style>

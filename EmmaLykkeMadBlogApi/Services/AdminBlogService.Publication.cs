@@ -1,0 +1,417 @@
+using EmmaLykkeMadBlog.DTOs;
+using EmmaLykkeMadBlog.Infrastructure.Models;
+using EmmaLykkeMadBlog.Utility.Models;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace EmmaLykkeMadBlog.Services;
+
+public sealed partial class AdminBlogService
+{
+    // ---------- Publication ----------
+
+    public Task<AdminBlogDraftResult> PublishAsync(
+        Guid adminId,
+        int articleId,
+        string? version,
+        CancellationToken ct) =>
+        ExecuteLifecycleAsync(
+            adminId,
+            articleId,
+            version,
+            "publish_article",
+            async token =>
+            {
+                var article =
+                    await repository.GetArticleForUpdateAsync(
+                        articleId, token);
+
+                if (article is null)
+                    return AdminBlogDraftResult.Fail("not_found");
+
+                var draft =
+                    await repository.GetRevisionForUpdateAsync(
+                        articleId,
+                        BlogRevisionState.Draft,
+                        token);
+
+                if (draft is null)
+                    return AdminBlogDraftResult.Fail("no_draft");
+
+                if (!BlogRevisionVersion.Matches(draft, version))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "draft_changed");
+                }
+
+                var request = MapDraft(draft);
+
+                var errors = BlogContentValidator.Validate(
+                    request,
+                    publishing: true);
+
+                if (errors.Count != 0)
+                    return AdminBlogDraftResult.Invalid(errors);
+
+                var referenceErrors =
+                    await ValidateDraftReferencesAsync(
+                        articleId,
+                        request,
+                        publishing: true,
+                        ct: token);
+
+                if (referenceErrors.Count != 0)
+                {
+                    return AdminBlogDraftResult.Invalid(
+                        referenceErrors);
+                }
+
+                // Fail closed until the media publication
+                // pipeline is implemented.
+                if (request.CoverImage is not null ||
+                    request.Blocks.Any(b => b.Images.Count > 0))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "media_not_ready");
+                }
+
+                var published =
+                    await repository
+                        .GetRevisionMetadataForUpdateAsync(
+                            articleId,
+                            BlogRevisionState.Published,
+                            token);
+
+                var previousUpdate = published is null ||
+                    draft.UpdatedAt >= published.UpdatedAt
+                        ? draft.UpdatedAt
+                        : published.UpdatedAt;
+
+                var now = BlogRevisionVersion.Next(
+                    previousUpdate);
+
+                // Remove the previous published revision first
+                // to avoid a temporary unique-index conflict.
+                // Both saves occur in the same transaction.
+                if (published is not null)
+                {
+                    repository.RemoveRevision(published);
+
+                    await repository.SaveChangesAsync(token);
+                }
+
+                draft.State = BlogRevisionState.Published;
+                draft.UpdatedAt = now;
+
+                draft.ReadingMinutes =
+                    BlogContentValidator
+                        .CalculateReadingMinutes(request);
+
+                article.PublishedAt ??= now;
+
+                await repository.SaveChangesAsync(token);
+
+                return LifecycleSuccess(article, draft);
+            },
+            ct);
+
+    // ---------- Unpublication ----------
+
+    public Task<AdminBlogDraftResult> UnpublishAsync(
+        Guid adminId,
+        int articleId,
+        string? version,
+        CancellationToken ct) =>
+        ExecuteLifecycleAsync(
+            adminId,
+            articleId,
+            version,
+            "unpublish_article",
+            async token =>
+            {
+                var article =
+                    await repository.GetArticleForUpdateAsync(
+                        articleId, token);
+
+                if (article is null)
+                    return AdminBlogDraftResult.Fail("not_found");
+
+                var draft =
+                    await repository
+                        .GetRevisionMetadataForUpdateAsync(
+                            articleId,
+                            BlogRevisionState.Draft,
+                            token);
+
+                var published =
+                    await repository.GetRevisionForUpdateAsync(
+                        articleId,
+                        BlogRevisionState.Published,
+                        token);
+
+                if (published is null)
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "not_published");
+                }
+
+                var baseline = draft ?? published;
+
+                if (!BlogRevisionVersion.Matches(
+                    baseline, version))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "draft_changed");
+                }
+
+                // Public image retirement will be implemented
+                // with the media lifecycle in Stage 8.6.
+                if (HasPublicImages(published))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "media_not_ready");
+                }
+
+                var previousUpdate =
+                    baseline.UpdatedAt >= published.UpdatedAt
+                        ? baseline.UpdatedAt
+                        : published.UpdatedAt;
+
+                var now = BlogRevisionVersion.Next(
+                    previousUpdate);
+
+                if (draft is null)
+                {
+                    // Preserve the published content as a draft.
+                    published.State = BlogRevisionState.Draft;
+                    draft = published;
+                }
+                else
+                {
+                    // Preserve the administrator's newer work.
+                    repository.RemoveRevision(published);
+                }
+
+                draft.UpdatedAt = now;
+
+                article.PublishedAt = null;
+                article.IsFeatured = false;
+
+                await repository.SaveChangesAsync(token);
+
+                return LifecycleSuccess(article, draft);
+            },
+            ct);
+
+    // ---------- Discard unpublished changes ----------
+
+    public Task<AdminBlogDraftResult> DiscardDraftAsync(
+        Guid adminId,
+        int articleId,
+        string? version,
+        CancellationToken ct) =>
+        ExecuteLifecycleAsync(
+            adminId,
+            articleId,
+            version,
+            "discard_draft",
+            async token =>
+            {
+                var article =
+                    await repository.GetArticleForUpdateAsync(
+                        articleId, token);
+
+                if (article is null)
+                    return AdminBlogDraftResult.Fail("not_found");
+
+                var draft =
+                    await repository
+                        .GetRevisionMetadataForUpdateAsync(
+                            articleId,
+                            BlogRevisionState.Draft,
+                            token);
+
+                if (draft is null)
+                    return AdminBlogDraftResult.Fail("no_draft");
+
+                if (!BlogRevisionVersion.Matches(draft, version))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "draft_changed");
+                }
+
+                var published =
+                    await repository
+                        .GetRevisionMetadataForUpdateAsync(
+                            articleId,
+                            BlogRevisionState.Published,
+                            token);
+
+                if (published is null)
+                {
+                    // A never-published draft has no public
+                    // version to preserve.
+                    repository.RemoveArticle(article);
+
+                    await repository.SaveChangesAsync(token);
+
+                    return new AdminBlogDraftResult("ok");
+                }
+
+                // Delete only the draft revision.
+                // The published article remains unchanged.
+                repository.RemoveRevision(draft);
+
+                await repository.SaveChangesAsync(token);
+
+                return LifecycleSuccess(article, published);
+            },
+            ct);
+
+    // ---------- Permanently delete an article ----------
+
+    public Task<AdminBlogDraftResult> DeleteArticleAsync(
+        Guid adminId,
+        int articleId,
+        string? version,
+        CancellationToken ct) =>
+        ExecuteLifecycleAsync(
+            adminId,
+            articleId,
+            version,
+            "delete_article",
+            async token =>
+            {
+                var article =
+                    await repository.GetArticleForUpdateAsync(
+                        articleId, token);
+
+                if (article is null)
+                    return AdminBlogDraftResult.Fail("not_found");
+
+                var draft =
+                    await repository
+                        .GetRevisionMetadataForUpdateAsync(
+                            articleId,
+                            BlogRevisionState.Draft,
+                            token);
+
+                var published =
+                    await repository.GetRevisionForUpdateAsync(
+                        articleId,
+                        BlogRevisionState.Published,
+                        token);
+
+                var baseline = draft ?? published;
+
+                if (baseline is null ||
+                    !BlogRevisionVersion.Matches(
+                        baseline, version))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "draft_changed");
+                }
+
+                if (published is not null &&
+                    HasPublicImages(published))
+                {
+                    return AdminBlogDraftResult.Fail(
+                        "media_not_ready");
+                }
+
+                // Database cascades remove revisions, blocks
+                // and image placements. Shared original
+                // photographs are deliberately retained.
+                repository.RemoveArticle(article);
+
+                await repository.SaveChangesAsync(token);
+
+                return new AdminBlogDraftResult("ok");
+            },
+            ct);
+
+    // ---------- Lifecycle transaction handling ----------
+
+    private async Task<AdminBlogDraftResult>
+        ExecuteLifecycleAsync(
+            Guid adminId,
+            int articleId,
+            string? version,
+            string operation,
+            Func<CancellationToken,
+                Task<AdminBlogDraftResult>> action,
+            CancellationToken ct)
+    {
+        if (adminId == Guid.Empty)
+            return AdminBlogDraftResult.Fail("denied");
+
+        if (articleId <= 0)
+            return AdminBlogDraftResult.Fail("not_found");
+
+        if (string.IsNullOrWhiteSpace(version) ||
+            version.Length > 128)
+        {
+            return AdminBlogDraftResult.Fail("draft_changed");
+        }
+
+        AdminBlogDraftResult result;
+
+        try
+        {
+            result = await repository.ExecuteAsync(action, ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AdminBlogDraftResult.Fail("draft_changed");
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException pg &&
+                  IsConflict(pg))
+        {
+            logger.LogWarning(
+                "Blog lifecycle conflict during {Operation}: {SqlState}",
+                operation,
+                pg.SqlState);
+
+            return AdminBlogDraftResult.Fail("conflict");
+        }
+        catch (PostgresException ex) when (IsConflict(ex))
+        {
+            logger.LogWarning(
+                "Blog lifecycle conflict during {Operation}: {SqlState}",
+                operation,
+                ex.SqlState);
+
+            return AdminBlogDraftResult.Fail("conflict");
+        }
+
+        if (result.Succeeded)
+        {
+            logger.LogInformation(
+                "Admin {UserId} performed {Operation} on article {ArticleId}",
+                adminId,
+                operation,
+                articleId);
+        }
+
+        return result;
+    }
+
+    private static AdminBlogDraftResult LifecycleSuccess(
+        BlogArticle article,
+        BlogArticleRevision revision) =>
+        AdminBlogDraftResult.Ok(
+            new AdminBlogSaveResponse(
+                article.Id,
+                article.Slug,
+                BlogRevisionVersion.Create(revision),
+                revision.UpdatedAt));
+
+    private static bool HasPublicImages(
+        BlogArticleRevision revision) =>
+        revision.Images.Any(i =>
+            !string.IsNullOrWhiteSpace(i.ImagePath)) ||
+        revision.Blocks.Any(b =>
+            b.Images.Any(i =>
+                !string.IsNullOrWhiteSpace(i.ImagePath)));
+}

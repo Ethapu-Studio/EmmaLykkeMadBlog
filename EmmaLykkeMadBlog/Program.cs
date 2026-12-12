@@ -71,9 +71,33 @@ builder.Services.AddHttpClient<IRecipeApiClient, RecipeApiClient>(client =>
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
+builder.Services.AddHttpClient<IBlogApiClient, BlogApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
 
 // Admin calls: same safety settings as the recipe client. The token is attached per request, not here.
 builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+builder.Services.AddHttpClient<IAdminBlogApiClient, AdminBlogApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+builder.Services.AddHttpClient<IAdminDraftApiClient, AdminDraftApiClient>(client =>
 {
     client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(15);
@@ -223,6 +247,7 @@ app.MapRecipeCropEndpoints();
 app.MapWebsitePaletteEndpoints();
 app.MapTaxonomyEndpoints();
 app.MapRecipeReferenceEndpoints();
+app.MapBlogEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

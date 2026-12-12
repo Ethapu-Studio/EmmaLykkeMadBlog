@@ -14,6 +14,13 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
     }
 
         public virtual DbSet<Recipe> Recipe { get; set; } = null!;
+
+        public virtual DbSet<BlogArticle> BlogArticle { get; set; } = null!;
+        public virtual DbSet<BlogArticleRevision> BlogArticleRevision { get; set; } = null!;
+        public virtual DbSet<BlogCategory> BlogCategory { get; set; } = null!;
+        public virtual DbSet<BlogContentBlock> BlogContentBlock { get; set; } = null!;
+        public virtual DbSet<BlogImageSource> BlogImageSource { get; set; } = null!;
+        public virtual DbSet<BlogImage> BlogImage { get; set; } = null!;
         public virtual DbSet<RecipeImage> RecipeImage { get; set; } = null!;
         public virtual DbSet<Category> Category { get; set; } = null!;
         public virtual DbSet<Tag> Tag { get; set; } = null!;
@@ -29,6 +36,143 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<BlogCategory>()
+            .ToTable("blog_category", table =>
+                table.HasCheckConstraint(
+                    "CK_blog_category_sort_order",
+                    "sort_order >= 0"));
+
+        modelBuilder.Entity<BlogArticleRevision>(entity =>
+        {
+            entity.ToTable("blog_article_revision", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_blog_revision_state",
+                    "state IN (0, 1)");
+
+                table.HasCheckConstraint(
+                    "CK_blog_revision_reading_minutes",
+                    "reading_minutes >= 0");
+            });
+
+            entity.HasOne(x => x.Article)
+                .WithMany(x => x.Revisions)
+                .HasForeignKey(x => x.ArticleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Category)
+                .WithMany()
+                .HasForeignKey(x => x.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BlogContentBlock>(entity =>
+        {
+            entity.ToTable("blog_content_block", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_blog_block_sort_order",
+                    "sort_order >= 0");
+
+                table.HasCheckConstraint(
+                    "CK_blog_block_type",
+                    "block_type BETWEEN 1 AND 11");
+
+                table.HasCheckConstraint(
+                    "CK_blog_block_reference",
+                    "(recipe_id IS NULL OR block_type = 6) AND " +
+                    "(referenced_article_id IS NULL OR block_type = 7)");
+
+                table.HasCheckConstraint(
+                    "CK_blog_block_content",
+                    "jsonb_typeof(content_json) = 'object'");
+            });
+
+            entity.HasAlternateKey(x => new
+            {
+                x.RevisionId,
+                x.Id
+            });
+
+            entity.HasOne(x => x.Revision)
+                .WithMany(x => x.Blocks)
+                .HasForeignKey(x => x.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Recipe)
+                .WithMany()
+                .HasForeignKey(x => x.RecipeId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(x => x.ReferencedArticle)
+                .WithMany()
+                .HasForeignKey(x => x.ReferencedArticleId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BlogImageSource>()
+            .ToTable("blog_image_source", table =>
+                table.HasCheckConstraint(
+                    "CK_blog_source_dimensions",
+                    "width > 0 AND height > 0 AND " +
+                    "CAST(width AS bigint) * height <= 100000000"));
+
+        modelBuilder.Entity<BlogImage>(entity =>
+        {
+            entity.ToTable("blog_image", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_blog_image_sort_order",
+                    "sort_order >= 0");
+
+                table.HasCheckConstraint(
+                    "CK_blog_image_format",
+                    "format BETWEEN 1 AND 4");
+
+                table.HasCheckConstraint(
+                    "CK_blog_image_crop",
+                    "crop_center_x BETWEEN 0 AND 1 AND " +
+                    "crop_center_y BETWEEN 0 AND 1 AND " +
+                    "crop_zoom BETWEEN 1 AND 4");
+
+                table.HasCheckConstraint(
+                    "CK_blog_cover_sort_order",
+                    "block_id IS NOT NULL OR sort_order = 0");
+            });
+
+            // Only one cover photograph per revision.
+            entity.HasIndex(x => x.RevisionId)
+                .IsUnique()
+                .HasFilter("block_id IS NULL");
+
+            entity.HasOne(x => x.Revision)
+                .WithMany(x => x.Images)
+                .HasForeignKey(x => x.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // An image cannot belong to a block in another revision.
+            entity.HasOne(x => x.Block)
+                .WithMany(x => x.Images)
+                .HasForeignKey(x => new
+                {
+                    x.RevisionId,
+                    x.BlockId
+                })
+                .HasPrincipalKey(x => new
+                {
+                    x.RevisionId,
+                    x.Id
+                })
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A shared original cannot be removed while in use.
+            entity.HasOne(x => x.SourceImage)
+                .WithMany()
+                .HasForeignKey(x => x.SourceImageId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
 
         modelBuilder.Entity<Category>()
             .ToTable("category", table =>

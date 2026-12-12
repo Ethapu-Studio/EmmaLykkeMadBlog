@@ -76,7 +76,9 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
     // 400 becomes Invalid with the API's error codes, 401 and 403 become Denied.
     protected async Task<ApiResponse<TResult>> SendAsync<TResult>(
         HttpMethod method, string operation, string relativeUrl, string accessToken, object? body, CancellationToken ct,
-        HttpContent? rawContent = null)
+        HttpContent? rawContent = null,
+        bool useStructuredErrors = false,
+        bool allowEmptySuccess = false)
         where TResult : class
     {
         try
@@ -95,6 +97,15 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
                 case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
                     return new ApiResponse<TResult>(ApiStatus.Denied);
                 case HttpStatusCode.Conflict:
+                    if (useStructuredErrors)
+                    {
+                        return new ApiResponse<TResult>(
+                            ApiStatus.Invalid,
+                            null,
+                            await ReadStructuredErrorsAsync(
+                                response, ct, "conflict"));
+                    }
+
                     return new ApiResponse<TResult>(
                         ApiStatus.Invalid,
                         null,
@@ -104,13 +115,25 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
                         });
 
                 case HttpStatusCode.BadRequest:
-                    return new ApiResponse<TResult>(ApiStatus.Invalid, null, await ReadErrorsAsync(response, ct));
+                    return new ApiResponse<TResult>(
+                        ApiStatus.Invalid,
+                        null,
+                        useStructuredErrors
+                            ? await ReadStructuredErrorsAsync(
+                                response, ct, "invalid")
+                            : await ReadErrorsAsync(response, ct));
             }
 
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("API call {Operation} returned status {Status}", operation, (int)response.StatusCode);
                 return new ApiResponse<TResult>(ApiStatus.Unavailable);
+            }
+
+            if (allowEmptySuccess &&
+                response.StatusCode == HttpStatusCode.NoContent)
+            {
+                return new ApiResponse<TResult>(ApiStatus.Ok);
             }
 
             var value = await response.Content.ReadFromJsonAsync<TResult>(ct);
@@ -152,6 +175,88 @@ public abstract class ApiClientBase(HttpClient http, ILogger logger)
             logger.LogWarning("API call {Operation} failed: {Error}", operation, ex.GetType().Name);
             return ApiStatus.Unavailable;
         }
+    }
+
+    // Used by new clients that need the API's actual error code.
+    // Existing callers retain their original error handling.
+    private static async Task<
+        IReadOnlyDictionary<string, string[]>>
+        ReadStructuredErrorsAsync(
+            HttpResponseMessage response,
+            CancellationToken ct,
+            string fallback)
+    {
+        try
+        {
+            using var document =
+                await response.Content
+                    .ReadFromJsonAsync<JsonDocument>(ct);
+
+            if (document is not null &&
+                document.RootElement.ValueKind ==
+                    JsonValueKind.Object)
+            {
+                var root = document.RootElement;
+
+                if (root.TryGetProperty(
+                        "errors", out var errors) &&
+                    errors.ValueKind == JsonValueKind.Object)
+                {
+                    var fields =
+                        new Dictionary<string, string[]>();
+
+                    foreach (var field in
+                        errors.EnumerateObject())
+                    {
+                        if (field.Value.ValueKind !=
+                            JsonValueKind.Array)
+                        {
+                            continue;
+                        }
+
+                        var codes = field.Value
+                            .EnumerateArray()
+                            .Where(v =>
+                                v.ValueKind ==
+                                    JsonValueKind.String)
+                            .Select(v => v.GetString()!)
+                            .ToArray();
+
+                        if (codes.Length > 0)
+                            fields[field.Name] = codes;
+                    }
+
+                    if (fields.Count > 0)
+                        return fields;
+                }
+
+                if (root.TryGetProperty(
+                        "code", out var code) &&
+                    code.ValueKind == JsonValueKind.String)
+                {
+                    var value = code.GetString();
+
+                    if (!string.IsNullOrWhiteSpace(value) &&
+                        value.Length <= 100)
+                    {
+                        return new Dictionary<string, string[]>
+                        {
+                            ["General"] = [value]
+                        };
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (
+            ex is JsonException or NotSupportedException)
+        {
+            // Fall back to a safe, predictable error code.
+        }
+
+        return new Dictionary<string, string[]>
+        {
+            ["General"] = [fallback]
+        };
     }
 
     private static async Task<IReadOnlyDictionary<string, string[]>> ReadErrorsAsync(

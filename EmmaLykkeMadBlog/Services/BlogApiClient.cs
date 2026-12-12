@@ -1,0 +1,97 @@
+using System.Globalization;
+using EmmaLykkeMadBlog.DTOs;
+using EmmaLykkeMadBlog.Services.Interfaces;
+using EmmaLykkeMadBlog.Utility.Models;
+
+namespace EmmaLykkeMadBlog.Services;
+
+public sealed class BlogApiClient(
+    HttpClient http,
+    ILogger<BlogApiClient> logger)
+    : ApiClientBase(http, logger), IBlogApiClient
+{
+    public Task<ApiResponse<BlogArticleListResponse>>
+        GetArticlesAsync(
+            string? category,
+            string? search,
+            int page,
+            int pageSize,
+            CancellationToken ct)
+    {
+        page = Math.Clamp(page, 1, 10000);
+        pageSize = Math.Clamp(pageSize, 1, 24);
+
+        if (!ValidFilter(
+                category,
+                BlogRules.MaxCategoryNameLength) ||
+            !ValidFilter(search, 200))
+        {
+            return Task.FromResult(
+                new ApiResponse<BlogArticleListResponse>(
+                    ApiStatus.Invalid));
+        }
+
+        var parameters = new List<string>
+        {
+            "page=" + page.ToString(
+                CultureInfo.InvariantCulture),
+
+            "pageSize=" + pageSize.ToString(
+                CultureInfo.InvariantCulture)
+        };
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            parameters.Add(
+                "category=" +
+                Uri.EscapeDataString(category.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            parameters.Add(
+                "search=" +
+                Uri.EscapeDataString(search.Trim()));
+        }
+
+        return GetAsync<BlogArticleListResponse>(
+            "blog.list",
+            "api/blog?" + string.Join("&", parameters),
+            ct);
+    }
+
+    public Task<ApiResponse<BlogArticleDetailResponse>>
+        GetDetailAsync(
+            string slug,
+            CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(slug) ||
+            slug.Length > BlogRules.MaxTitleLength ||
+            slug.Any(char.IsControl))
+        {
+            return Task.FromResult(
+                new ApiResponse<BlogArticleDetailResponse>(
+                    ApiStatus.NotFound));
+        }
+
+        return GetAsync<BlogArticleDetailResponse>(
+            "blog.detail",
+            "api/blog/" + Uri.EscapeDataString(slug),
+            ct);
+    }
+
+    public Task<
+        ApiResponse<IReadOnlyList<BlogCategoryResponse>>>
+        GetCategoriesAsync(CancellationToken ct) =>
+        GetAsync<IReadOnlyList<BlogCategoryResponse>>(
+            "blog.categories",
+            "api/blog/categories",
+            ct);
+
+    private static bool ValidFilter(
+        string? value,
+        int maximum) =>
+        value is null ||
+        (value.Length <= maximum &&
+         !value.Any(char.IsControl));
+}

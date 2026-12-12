@@ -116,6 +116,313 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("app_user", (string)null);
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsFeatured")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_featured");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("slug");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("blog_article");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticleRevision", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ArticleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("article_id");
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("ReadingMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("reading_minutes");
+
+                    b.Property<string>("SeoDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("seo_description");
+
+                    b.Property<string>("SeoTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("seo_title");
+
+                    b.Property<string>("ShortDescription")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("short_description");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("ArticleId", "State")
+                        .IsUnique();
+
+                    b.ToTable("blog_article_revision", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_blog_revision_reading_minutes", "reading_minutes >= 0");
+
+                            t.HasCheckConstraint("CK_blog_revision_state", "state IN (0, 1)");
+                        });
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("slug");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("blog_category", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_blog_category_sort_order", "sort_order >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogContentBlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BlockType")
+                        .HasColumnType("integer")
+                        .HasColumnName("block_type");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content_json");
+
+                    b.Property<int?>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int?>("ReferencedArticleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("referenced_article_id");
+
+                    b.Property<int>("RevisionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId");
+
+                    b.HasIndex("ReferencedArticleId");
+
+                    b.HasIndex("RevisionId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("blog_content_block", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_blog_block_content", "jsonb_typeof(content_json) = 'object'");
+
+                            t.HasCheckConstraint("CK_blog_block_reference", "(recipe_id IS NULL OR block_type = 6) AND (referenced_article_id IS NULL OR block_type = 7)");
+
+                            t.HasCheckConstraint("CK_blog_block_sort_order", "sort_order >= 0");
+
+                            t.HasCheckConstraint("CK_blog_block_type", "block_type BETWEEN 1 AND 11");
+                        });
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BlockId")
+                        .HasColumnType("integer")
+                        .HasColumnName("block_id");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("caption");
+
+                    b.Property<double>("CropCenterX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_center_x");
+
+                    b.Property<double>("CropCenterY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_center_y");
+
+                    b.Property<double>("CropZoom")
+                        .HasColumnType("double precision")
+                        .HasColumnName("crop_zoom");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("integer")
+                        .HasColumnName("format");
+
+                    b.Property<string>("ImageAlt")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("image_alt");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("image_path");
+
+                    b.Property<int>("RevisionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<Guid>("SourceImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_image_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RevisionId")
+                        .IsUnique()
+                        .HasFilter("block_id IS NULL");
+
+                    b.HasIndex("SourceImageId");
+
+                    b.HasIndex("RevisionId", "BlockId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("blog_image", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_blog_cover_sort_order", "block_id IS NOT NULL OR sort_order = 0");
+
+                            t.HasCheckConstraint("CK_blog_image_crop", "crop_center_x BETWEEN 0 AND 1 AND crop_center_y BETWEEN 0 AND 1 AND crop_zoom BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_blog_image_format", "format BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_blog_image_sort_order", "sort_order >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogImageSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("blog_image_source", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_blog_source_dimensions", "width > 0 AND height > 0 AND CAST(width AS bigint) * height <= 100000000");
+                        });
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -810,6 +1117,76 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("app_user_token", (string)null);
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticleRevision", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", "Article")
+                        .WithMany("Revisions")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Article");
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogContentBlock", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", "ReferencedArticle")
+                        .WithMany()
+                        .HasForeignKey("ReferencedArticleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticleRevision", "Revision")
+                        .WithMany("Blocks")
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("ReferencedArticle");
+
+                    b.Navigation("Revision");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogImage", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticleRevision", "Revision")
+                        .WithMany("Images")
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogImageSource", "SourceImage")
+                        .WithMany()
+                        .HasForeignKey("SourceImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogContentBlock", "Block")
+                        .WithMany("Images")
+                        .HasForeignKey("RevisionId", "BlockId")
+                        .HasPrincipalKey("RevisionId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Block");
+
+                    b.Navigation("Revision");
+
+                    b.Navigation("SourceImage");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.PopularRecipe", b =>
                 {
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
@@ -974,6 +1351,23 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", b =>
+                {
+                    b.Navigation("Revisions");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticleRevision", b =>
+                {
+                    b.Navigation("Blocks");
+
+                    b.Navigation("Images");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogContentBlock", b =>
+                {
+                    b.Navigation("Images");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Category", b =>
