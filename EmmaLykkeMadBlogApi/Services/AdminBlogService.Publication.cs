@@ -414,4 +414,118 @@ public sealed partial class AdminBlogService
         revision.Blocks.Any(b =>
             b.Images.Any(i =>
                 !string.IsNullOrWhiteSpace(i.ImagePath)));
+
+    public async Task<AdminBlogDraftResult>
+        DeleteUnpublishedDraftAsync(
+            Guid adminId,
+            int articleId,
+            DateTime expectedUpdatedAt,
+            CancellationToken ct)
+    {
+        if (adminId == Guid.Empty)
+            return AdminBlogDraftResult.Fail("denied");
+
+        if (articleId <= 0 ||
+            expectedUpdatedAt.Kind != DateTimeKind.Utc ||
+            expectedUpdatedAt == default)
+        {
+            return AdminBlogDraftResult.Fail("invalid");
+        }
+
+        try
+        {
+            var result = await repository.ExecuteAsync(
+                async token =>
+                {
+                    var article =
+                        await repository.GetArticleForUpdateAsync(
+                            articleId, token);
+
+                    if (article is null)
+                    {
+                        return AdminBlogDraftResult.Fail(
+                            "not_found");
+                    }
+
+                    if (article.PublishedAt is not null)
+                    {
+                        return AdminBlogDraftResult.Fail(
+                            "already_published");
+                    }
+
+                    // Never delete an article retaining
+                    // a published revision.
+                    var published =
+                        await repository
+                            .GetRevisionMetadataForUpdateAsync(
+                                articleId,
+                                BlogRevisionState.Published,
+                                token);
+
+                    if (published is not null)
+                    {
+                        return AdminBlogDraftResult.Fail(
+                            "already_published");
+                    }
+
+                    var draft =
+                        await repository
+                            .GetRevisionMetadataForUpdateAsync(
+                                articleId,
+                                BlogRevisionState.Draft,
+                                token);
+
+                    if (draft is null)
+                    {
+                        return AdminBlogDraftResult.Fail(
+                            "no_draft");
+                    }
+
+                    if (draft.UpdatedAt != expectedUpdatedAt)
+                    {
+                        return AdminBlogDraftResult.Fail(
+                            "draft_changed");
+                    }
+
+                    // Delete only the article and its owned
+                    // revisions, blocks and image records.
+                    repository.RemoveArticle(article);
+
+                    await repository.SaveChangesAsync(token);
+
+                    // Successful deletion has no article
+                    // payload because the article is gone.
+                    return new AdminBlogDraftResult("ok");
+                },
+                ct);
+
+            if (result.Succeeded)
+            {
+                logger.LogInformation(
+                    "Admin {UserId} deleted unpublished blog draft {ArticleId}",
+                    adminId,
+                    articleId);
+            }
+
+            return result;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return AdminBlogDraftResult.Fail(
+                "draft_changed");
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is Npgsql.PostgresException postgres &&
+            IsConflict(postgres))
+        {
+            return AdminBlogDraftResult.Fail(
+                "conflict");
+        }
+        catch (Npgsql.PostgresException ex) when (
+            IsConflict(ex))
+        {
+            return AdminBlogDraftResult.Fail(
+                "conflict");
+        }
+    }
 }

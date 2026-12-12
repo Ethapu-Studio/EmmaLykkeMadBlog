@@ -51,10 +51,10 @@
         let trigger = null;
 
         const currentItems = () =>
-            view === "categories" ? categories : tags;
+            view !== "tags" ? categories : tags;
 
         const singular = () =>
-            view === "categories" ? "kategori" : "tag";
+            view !== "tags" ? "kategori" : "tag";
 
         const currentOrder = () =>
             categories.map(item => item.id);
@@ -96,7 +96,7 @@
         function render() {
             clearDragState();
 
-            const categoryView = view === "categories";
+            const categoryView = view !== "tags";
             const unsaved = orderChanged();
 
             viewButtons.forEach(button => {
@@ -109,15 +109,25 @@
             });
 
             nameLabel.textContent =
-                categoryView ? "Ny kategori" : "Nyt tag";
+                view === "blog"
+                    ? "Ny blogkategori"
+                    : categoryView
+                        ? "Ny kategori"
+                        : "Nyt tag";
 
-            description.textContent = categoryView
-                ? "Træk kategorierne i den ønskede rækkefølge, eller brug pilene. Emmas Favoritter ligger altid først."
-                : "Tags kan bruges til at beskrive og finde opskrifter.";
+            description.textContent = view === "blog"
+                ? "Træk blogkategorierne i den ønskede rækkefølge, eller brug pilene."
+                : categoryView
+                    ? "Træk kategorierne i den ønskede rækkefølge, eller brug pilene. Emmas Favoritter ligger altid først."
+                    : "Tags kan bruges til at beskrive og finde opskrifter.";
 
             itemsElement.setAttribute(
                 "aria-label",
-                categoryView ? "Kategorier" : "Tags"
+                view === "blog"
+                    ? "Blogkategorier"
+                    : categoryView
+                        ? "Opskriftskategorier"
+                        : "Tags"
             );
 
             nameInput.disabled = busy ||
@@ -150,7 +160,7 @@
 
             const items = currentItems();
 
-            if (categoryView && automaticCategory) {
+            if (view === "categories" && automaticCategory) {
                 itemsElement.append(
                     renderAutomaticCategory(automaticCategory)
                 );
@@ -160,9 +170,11 @@
                 const empty = document.createElement("p");
 
                 empty.className = "auth-hint";
-                empty.textContent = categoryView
-                    ? "Der er endnu ingen øvrige kategorier."
-                    : "Der er endnu ingen tags.";
+                empty.textContent = view === "blog"
+                    ? "Der er endnu ingen blogkategorier."
+                    : categoryView
+                        ? "Der er endnu ingen øvrige kategorier."
+                        : "Der er endnu ingen tags.";
 
                 itemsElement.append(empty);
                 return;
@@ -242,8 +254,14 @@
             const total = item.recipeCount;
             const published = item.publishedRecipeCount;
 
+            const contentName = view === "blog"
+                ? "blogindlæg"
+                : total === 1
+                    ? "opskrift"
+                    : "opskrifter";
+
             countText.textContent =
-                `${total} ${total === 1 ? "opskrift" : "opskrifter"}` +
+                `${total} ${contentName}` +
                 ` · ${published} udgivet`;
 
             info.append(name, countText);
@@ -257,7 +275,7 @@
                 !!pendingDelete ||
                 !!editing;
 
-            if (view === "categories") {
+            if (view !== "tags") {
                 const up = makeButton(
                     "↑",
                     () => moveCategory(index, -1),
@@ -296,14 +314,15 @@
             );
 
             const categoryInUse =
-                view === "categories" && item.recipeCount > 0;
+                view !== "tags" && item.recipeCount > 0;
 
             remove.disabled =
                 blocked || orderChanged() || categoryInUse;
 
             if (categoryInUse) {
-                remove.title =
-                    "Kategorien bruges af opskrifter og kan ikke slettes.";
+                remove.title = view === "blog"
+                    ? "Kategorien bruges af blogindlæg og kan ikke slettes."
+                    : "Kategorien bruges af opskrifter og kan ikke slettes.";
 
                 const explanation =
                     document.createElement("span");
@@ -316,7 +335,7 @@
 
             actions.append(rename, remove);
 
-            if (view === "categories") {
+            if (view !== "tags") {
                 row.classList.add("taxonomy-sortable");
 
                 const handle = document.createElement("span");
@@ -408,7 +427,7 @@
                 }
 
                 const operation =
-                    view === "categories"
+                    view !== "tags"
                         ? "rename-category"
                         : "rename-tag";
 
@@ -466,7 +485,7 @@
             if (busy || orderChanged() || requiresRefresh)
                 return;
 
-            if (view === "categories" && item.recipeCount > 0)
+            if (view !== "tags" && item.recipeCount > 0)
                 return;
 
             showError();
@@ -499,7 +518,7 @@
 
         function canDragCategories() {
             return dialog.open &&
-                view === "categories" &&
+                view !== "tags" &&
                 loaded &&
                 !busy &&
                 !requiresRefresh &&
@@ -728,7 +747,7 @@
         function moveCategory(index, direction) {
             if (busy || requiresRefresh ||
                 editing || pendingDelete ||
-                view !== "categories")
+                view === "tags")
                 return;
 
             const target = index + direction;
@@ -800,7 +819,95 @@
             return "Ændringen kunne ikke bekræftes. Opdatér listen.";
         }
 
+        async function loadBlogCategories() {
+            const response = await fetch(
+                "/admin/blog-data/categories",
+                {
+                    method: "GET",
+                    credentials: "same-origin",
+                    redirect: "error",
+                    cache: "no-store",
+                    headers: {
+                        "Accept": "application/json"
+                    }
+                }
+            );
+
+            if (response.status !== 200)
+                throw new Error(
+                    await responseError(response)
+                );
+
+            const data = await response.json();
+
+            if (!Array.isArray(data)) {
+                throw new Error(
+                    "Blogkategorierne kunne ikke indlæses."
+                );
+            }
+
+            const seen = new Set();
+
+            const mapped = data.map(item => {
+                if (!item ||
+                    !Number.isSafeInteger(item.id) ||
+                    item.id <= 0 ||
+                    seen.has(item.id) ||
+                    typeof item.name !== "string" ||
+                    typeof item.slug !== "string" ||
+                    !Number.isSafeInteger(item.sortOrder) ||
+                    item.sortOrder < 0 ||
+                    !Number.isSafeInteger(item.articleCount) ||
+                    item.articleCount < 0 ||
+                    !Number.isSafeInteger(
+                        item.publishedArticleCount
+                    ) ||
+                    item.publishedArticleCount < 0) {
+
+                    throw new Error(
+                        "Blogkategorierne kunne ikke indlæses."
+                    );
+                }
+
+                seen.add(item.id);
+
+                // Normalize blog counts into the existing
+                // reusable taxonomy row representation.
+                //
+                // This is a local UI mapping only.
+                // Recipe and blog data remain independent.
+                return {
+                    id: item.id,
+                    name: item.name,
+                    slug: item.slug,
+                    sortOrder: item.sortOrder,
+                    recipeCount: item.articleCount,
+                    publishedRecipeCount:
+                        item.publishedArticleCount
+                };
+            });
+
+            categories = mapped.sort(
+                (a, b) =>
+                    a.sortOrder - b.sortOrder ||
+                    a.id - b.id
+            );
+
+            tags = [];
+            automaticCategory = null;
+
+            originalOrder = currentOrder();
+
+            loaded = true;
+            requiresRefresh = false;
+        }
+
         async function load() {
+            if (view === "blog") {
+                await loadBlogCategories();
+                return;
+            }
+
             const response = await fetch("/admin/taxonomy", {
                 method: "GET",
                 credentials: "same-origin",
@@ -860,6 +967,164 @@
             }
         }
 
+        async function sendBlogMutation(
+            operation,
+            fields
+        ) {
+            const root = "/admin/blog-data/categories";
+
+            const header =
+                tokenForm.dataset.taxonomyAntiforgeryHeader;
+
+            const field =
+                tokenForm.dataset.taxonomyAntiforgeryField;
+
+            const token =
+                new FormData(tokenForm).get(field || "");
+
+            if (!header ||
+                typeof token !== "string" ||
+                !token) {
+
+                throw new Error(
+                    "Sessionen er udløbet. Genindlæs siden og prøv igen."
+                );
+            }
+
+            let url = root;
+            let method;
+            let body;
+
+            function requireId(value) {
+                if (!Number.isSafeInteger(value) ||
+                    value <= 0) {
+                    throw new Error(
+                        "Kategorien er ugyldig."
+                    );
+                }
+
+                return String(value);
+            }
+
+            function readOrder(value) {
+                if (typeof value !== "string") {
+                    throw new Error(
+                        "Rækkefølgen er ugyldig."
+                    );
+                }
+
+                if (!value)
+                    return [];
+
+                const entries = value.split(",");
+
+                if (entries.length > 1000 ||
+                    entries.some(
+                        entry => !/^[1-9]\d*$/.test(entry)
+                    )) {
+
+                    throw new Error(
+                        "Rækkefølgen er ugyldig."
+                    );
+                }
+
+                const ids = entries.map(Number);
+
+                if (ids.some(
+                    id =>
+                        !Number.isSafeInteger(id) ||
+                        id > 2147483647
+                ) ||
+                    new Set(ids).size !== ids.length) {
+
+                    throw new Error(
+                        "Rækkefølgen er ugyldig."
+                    );
+                }
+
+                return ids;
+            }
+
+            // Explicit operation allowlist.
+            // Never accept arbitrary URLs or HTTP methods.
+
+            switch (operation) {
+                case "create-category":
+                    method = "POST";
+
+                    body = {
+                        name: fields.Name
+                    };
+
+                    break;
+
+                case "rename-category":
+                    method = "PUT";
+
+                    url += "/" +
+                        requireId(fields.Id);
+
+                    body = {
+                        name: fields.Name
+                    };
+
+                    break;
+
+                case "delete-category":
+                    method = "DELETE";
+
+                    url += "/" +
+                        requireId(fields.Id);
+
+                    break;
+
+                case "reorder-categories":
+                    method = "PUT";
+                    url += "/order";
+
+                    body = {
+                        categoryIds: readOrder(
+                            fields.CategoryIds
+                        ),
+
+                        expectedCategoryIds: readOrder(
+                            fields.ExpectedCategoryIds
+                        )
+                    };
+
+                    break;
+
+                default:
+                    throw new Error(
+                        "Handlingen er ugyldig."
+                    );
+            }
+
+            const headers = new Headers({
+                "Accept": "application/json"
+            });
+
+            headers.set(header, token);
+
+            if (body !== undefined) {
+                headers.set(
+                    "Content-Type",
+                    "application/json"
+                );
+            }
+
+            return fetch(url, {
+                method,
+                credentials: "same-origin",
+                redirect: "error",
+                cache: "no-store",
+                headers,
+                body: body === undefined
+                    ? undefined
+                    : JSON.stringify(body)
+            });
+        }
+
         async function mutate(
             operation,
             fields,
@@ -881,19 +1146,24 @@
             let saved = false;
 
             try {
-                const response = await fetch(
-                    `/admin/taxonomy/${operation}`,
-                    {
-                        method: "POST",
-                        credentials: "same-origin",
-                        redirect: "error",
-                        cache: "no-store",
-                        body: data,
-                        headers: {
-                            "Accept": "application/json"
+                const response = view === "blog"
+                    ? await sendBlogMutation(
+                        operation,
+                        fields
+                    )
+                    : await fetch(
+                        `/admin/taxonomy/${operation}`,
+                        {
+                            method: "POST",
+                            credentials: "same-origin",
+                            redirect: "error",
+                            cache: "no-store",
+                            body: data,
+                            headers: {
+                                "Accept": "application/json"
+                            }
                         }
-                    }
-                );
+                    );
 
                 if (response.status !== 204) {
                     const message = await responseError(response);
@@ -971,14 +1241,14 @@
             }
 
             const operation =
-                view === "categories"
+                view !== "tags"
                     ? "create-category"
                     : "create-tag";
 
             await mutate(
                 operation,
                 { Name: name },
-                view === "categories"
+                view !== "tags"
                     ? "Kategorien er oprettet."
                     : "Tagget er oprettet.",
                 () => nameInput.focus()
@@ -986,10 +1256,13 @@
         });
 
         viewButtons.forEach(button => {
-            button.addEventListener("click", () => {
+            button.addEventListener("click", async () => {
                 if (busy || pendingDelete) return;
 
                 const next = button.dataset.taxonomyView;
+
+                if (!["categories", "tags", "blog"].includes(next))
+                    return;
 
                 if (next === view) return;
 
@@ -1003,6 +1276,10 @@
                 if (orderChanged())
                     discardOrder();
 
+                const sourceChanged =
+                    (view === "blog") !==
+                    (next === "blog");
+
                 editing = null;
                 view = next;
 
@@ -1010,6 +1287,22 @@
 
                 showError();
                 showStatus();
+
+                if (sourceChanged) {
+                    categories = [];
+                    tags = [];
+                    automaticCategory = null;
+                    originalOrder = [];
+
+                    loaded = false;
+                    requiresRefresh = false;
+
+                    render();
+
+                    await refresh();
+
+                    return;
+                }
 
                 render();
             });
@@ -1058,7 +1351,7 @@
             const target = pendingDelete;
 
             const operation =
-                target.view === "categories"
+                target.view !== "tags"
                     ? "delete-category"
                     : "delete-tag";
 
@@ -1068,7 +1361,7 @@
                     Id: target.id,
                     ConfirmRemoveAssociations: "true"
                 },
-                target.view === "categories"
+                target.view !== "tags"
                     ? "Kategorien er slettet."
                     : "Tagget er slettet.",
                 () => nameInput.focus()

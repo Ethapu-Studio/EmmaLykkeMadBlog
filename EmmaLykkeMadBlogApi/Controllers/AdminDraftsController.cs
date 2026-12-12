@@ -17,7 +17,9 @@ namespace EmmaLykkeMadBlog.Controllers;
     NoStore = true,
     Location = ResponseCacheLocation.None)]
 public sealed class AdminDraftsController(
-    IAdminDraftService drafts) : ControllerBase
+    IAdminDraftService drafts,
+    IAdminRecipeService recipes,
+    IAdminBlogService blogs) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<AdminDraftListResponse>>
@@ -54,5 +56,80 @@ public sealed class AdminDraftsController(
                 page,
                 pageSize,
                 ct));
+    }
+
+    [HttpPost("delete")]
+    [RequestSizeLimit(65_536)]
+    public async Task<IActionResult> DeleteDraft(
+        AdminDraftDeleteRequest request,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(
+                User.FindFirstValue(
+                    ClaimTypes.NameIdentifier),
+                out var adminId) ||
+            adminId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        if (!AdminDraftDeleteRules.Valid(request))
+        {
+            return BadRequest(new
+            {
+                code = "invalid"
+            });
+        }
+
+        string code;
+
+        if (request.Kind == AdminDraftKinds.Recipe)
+        {
+            code =
+                await recipes.DeleteUnpublishedDraftAsync(
+                    adminId,
+                    request.Id,
+                    request.Slug,
+                    request.ExpectedUpdatedAt,
+                    ct);
+        }
+        else
+        {
+            var result =
+                await blogs.DeleteUnpublishedDraftAsync(
+                    adminId,
+                    request.Id,
+                    request.ExpectedUpdatedAt,
+                    ct);
+
+            code = result.Code;
+        }
+
+        return code switch
+        {
+            "ok" =>
+                NoContent(),
+
+            "denied" =>
+                Forbid(),
+
+            "not_found" =>
+                NotFound(new { code }),
+
+            "invalid" =>
+                BadRequest(new { code }),
+
+            "already_published" or
+            "draft_changed" or
+            "no_draft" or
+            "conflict" =>
+                Conflict(new { code }),
+
+            _ => Problem(
+                statusCode:
+                    StatusCodes.Status500InternalServerError,
+                title:
+                    "An unexpected draft deletion error occurred.")
+        };
     }
 }

@@ -48,3 +48,26 @@ public sealed record AdminDraftListResponse(
     int Page,
     int PageSize,
     int TotalPages);
+
+public sealed record AdminDraftDeleteRequest(
+    int Id,
+    string Kind,
+    string Slug,
+    DateTime ExpectedUpdatedAt);
+
+public static class AdminDraftDeleteRules
+{
+    public static bool Valid(
+        AdminDraftDeleteRequest? request) =>
+        request is not null &&
+        request.Id > 0 &&
+        request.Kind is
+            AdminDraftKinds.Recipe or
+            AdminDraftKinds.Blog &&
+        !string.IsNullOrWhiteSpace(request.Slug) &&
+        request.Slug.Length <= 200 &&
+        !request.Slug.Any(char.IsControl) &&
+        request.ExpectedUpdatedAt != default &&
+        request.ExpectedUpdatedAt.Kind ==
+            DateTimeKind.Utc;
+}

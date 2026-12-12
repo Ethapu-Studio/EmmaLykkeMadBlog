@@ -811,6 +811,71 @@ public class AdminRecipeService(
         var recipe = await recipes.GetBySlugForUpdateAsync(slug, ct);
         if (recipe is null) return false;
 
+        return await DeleteLoadedRecipeAsync(
+            adminId, recipe, ct);
+    }
+
+    public async Task<string> DeleteUnpublishedDraftAsync(
+        Guid adminId,
+        int recipeId,
+        string slug,
+        DateTime expectedUpdatedAt,
+        CancellationToken ct)
+    {
+        if (adminId == Guid.Empty)
+            return "denied";
+
+        if (recipeId <= 0 ||
+            string.IsNullOrWhiteSpace(slug) ||
+            slug.Length > MaxSlugLength ||
+            slug.Any(char.IsControl) ||
+            expectedUpdatedAt.Kind != DateTimeKind.Utc ||
+            expectedUpdatedAt == default)
+        {
+            return "invalid";
+        }
+
+        try
+        {
+            var recipe =
+                await recipes.GetBySlugForUpdateAsync(
+                    slug, ct);
+
+            if (recipe is null ||
+                recipe.Id != recipeId)
+            {
+                return "not_found";
+            }
+
+            if (recipe.IsPublished)
+                return "already_published";
+
+            if (recipe.UpdatedAt != expectedUpdatedAt)
+                return "draft_changed";
+
+            // The repository reuses this tracked recipe.
+            // EF Core therefore retains the original
+            // UpdatedAt concurrency value during deletion.
+            var deleted = await DeleteLoadedRecipeAsync(
+                adminId, recipe, ct);
+
+            return deleted
+                ? "ok"
+                : "draft_changed";
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return "draft_changed";
+        }
+    }
+
+    private async Task<bool> DeleteLoadedRecipeAsync(
+        Guid adminId,
+        Recipe recipe,
+        CancellationToken ct)
+    {
+        var slug = recipe.Slug;
+
         var paths = recipe.Images.Select(i => i.ImagePath).ToHashSet();
         if (recipe.ImagePath is not null) paths.Add(recipe.ImagePath);
 

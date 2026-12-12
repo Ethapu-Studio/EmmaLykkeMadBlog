@@ -71,4 +71,35 @@ public sealed class AdminDraftApiClient(
             ct,
             useStructuredErrors: true);
     }
+
+    public Task<ApiResponse<object>>
+        DeleteDraftAsync(
+            string accessToken,
+            AdminDraftDeleteRequest request,
+            CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return Task.FromResult(
+                new ApiResponse<object>(
+                    ApiStatus.Denied));
+        }
+
+        if (!AdminDraftDeleteRules.Valid(request))
+        {
+            return Task.FromResult(
+                new ApiResponse<object>(
+                    ApiStatus.Invalid));
+        }
+
+        return SendAsync<object>(
+            HttpMethod.Post,
+            "admin.drafts.delete",
+            "api/admin/drafts/delete",
+            accessToken,
+            request,
+            ct,
+            useStructuredErrors: true,
+            allowEmptySuccess: true);
+    }
 }

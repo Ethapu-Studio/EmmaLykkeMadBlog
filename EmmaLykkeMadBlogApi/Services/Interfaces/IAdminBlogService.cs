@@ -78,4 +78,11 @@ public interface IAdminBlogService
         int articleId,
         bool isFeatured,
         CancellationToken ct);
+
+    // Deletes an unpublished article only.
+    Task<AdminBlogDraftResult> DeleteUnpublishedDraftAsync(
+        Guid adminId,
+        int articleId,
+        DateTime expectedUpdatedAt,
+        CancellationToken ct);
 }

@@ -1,9 +1,21 @@
+@using Microsoft.AspNetCore.Antiforgery
+@using Microsoft.Extensions.Options
+
+@inject IOptions<AntiforgeryOptions> AntiforgerySettings
+
 <dialog id="draft-manager-dialog"
         class="dm-dialog"
         aria-labelledby="dm-title"
         aria-describedby="dm-description">
 
     <div class="dm-panel">
+
+        <div data-dm-antiforgery
+             data-dm-header="@AntiforgerySettings.Value.HeaderName"
+             data-dm-field="@AntiforgerySettings.Value.FormFieldName"
+             hidden>
+            <AntiforgeryToken />
+        </div>
         <header class="dm-header">
             <div class="dm-heading">
                 <h2 id="dm-title">
@@ -112,6 +124,50 @@
                  aria-label="Gemte kladder">
             </div>
         </div>
+
+        <section class="dm-confirmation"
+                 data-dm-confirmation
+                 aria-labelledby="dm-confirm-title"
+                 hidden>
+
+            <h3 id="dm-confirm-title"
+                tabindex="-1">
+                Slet kladde?
+            </h3>
+
+            <p>
+                Vil du slette denne kladde permanent?
+            </p>
+
+            <div class="dm-confirm-item">
+                <strong data-dm-confirm-name></strong>
+
+                <span data-dm-confirm-kind></span>
+            </div>
+
+            <p class="dm-confirm-warning">
+                Handlingen kan ikke fortrydes.
+            </p>
+
+            <p class="dm-confirm-error"
+               data-dm-confirm-error
+               role="alert"
+               hidden>
+            </p>
+
+            <div class="dm-confirm-actions">
+                <button type="button"
+                        data-dm-cancel-delete>
+                    Annuller
+                </button>
+
+                <button type="button"
+                        class="dm-delete-confirm"
+                        data-dm-confirm-delete>
+                    Slet kladde
+                </button>
+            </div>
+        </section>
 
         <footer class="dm-footer">
             <p class="dm-summary"
@@ -475,6 +531,119 @@
         outline-offset: 2px;
     }
 
+    .dm-dialog .dm-row-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: .4rem;
+    }
+
+    .dm-dialog .dm-delete {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-delete:hover {
+        background: var(--color-bg);
+    }
+
+    .dm-dialog .dm-confirmation {
+        box-sizing: border-box;
+        min-width: 0;
+        padding: 1.5rem;
+    }
+
+    .dm-dialog .dm-confirmation h3 {
+        margin: 0 0 1rem;
+        color: var(--color-primary);
+        font-family: "Playfair Display", Georgia, serif;
+        font-size: 1.5rem;
+    }
+
+    .dm-dialog .dm-confirmation p {
+        font-size: .9rem;
+        line-height: 1.6;
+    }
+
+    .dm-dialog .dm-confirm-item {
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        padding: 1rem;
+        margin: 1rem 0;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-bg);
+        color: var(--color-primary);
+        overflow-wrap: anywhere;
+    }
+
+    .dm-dialog .dm-confirm-item span,
+    .dm-dialog .dm-confirm-warning {
+        color: var(--color-muted);
+        font-size: .85rem;
+    }
+
+    .dm-dialog .dm-confirm-error {
+        padding: .8rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        color: var(--color-primary);
+        overflow-wrap: anywhere;
+    }
+
+    .dm-dialog .dm-confirm-actions {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+        margin-top: 1.25rem;
+    }
+
+    .dm-dialog .dm-confirm-actions button {
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 44px;
+        padding: .7rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .85rem;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+    }
+
+    .dm-dialog .dm-confirm-actions .dm-delete-confirm {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: #fff;
+    }
+
+    .dm-dialog .dm-confirm-actions .dm-delete-confirm:hover {
+        background: var(--color-primary-hover);
+    }
+
+    .dm-dialog[data-confirming="true"] .dm-controls,
+    .dm-dialog[data-confirming="true"] .dm-content,
+    .dm-dialog[data-confirming="true"] .dm-footer {
+        display: none;
+    }
+
     body:has(.dm-dialog[open]) {
         overflow: hidden;
     }
@@ -499,7 +668,7 @@
 
         .dm-dialog .dm-row {
             grid-template-columns:
-                30px minmax(0, 1fr) 44px;
+                30px minmax(0, 1fr) auto;
             gap: .55rem;
         }
 
@@ -530,6 +699,15 @@
 
         .dm-dialog .dm-done {
             width: 100%;
+        }
+
+        .dm-dialog .dm-row-actions {
+            flex-direction: column;
+            flex-wrap: nowrap;
+        }
+
+        .dm-dialog .dm-confirmation {
+            padding: 1rem;
         }
     }
 </style>

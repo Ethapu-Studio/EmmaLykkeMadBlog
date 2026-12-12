@@ -13,4 +13,10 @@ public interface IAdminDraftApiClient
             int page,
             int pageSize,
             CancellationToken ct);
+
+    Task<ApiResponse<object>>
+        DeleteDraftAsync(
+            string accessToken,
+            AdminDraftDeleteRequest request,
+            CancellationToken ct);
 }

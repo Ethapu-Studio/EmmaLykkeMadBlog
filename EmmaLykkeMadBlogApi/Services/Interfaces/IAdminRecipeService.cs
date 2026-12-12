@@ -21,4 +21,12 @@ public interface IAdminRecipeService
     Task<AdminRecipeSaveResult?> UpdateAsync(Guid adminId, string slug, AdminRecipeSaveRequest request, CancellationToken ct);
 
     Task<bool> DeleteAsync(Guid adminId, string slug, CancellationToken ct);
+
+    // Deletes only the expected unpublished recipe.
+    Task<string> DeleteUnpublishedDraftAsync(
+        Guid adminId,
+        int recipeId,
+        string slug,
+        DateTime expectedUpdatedAt,
+        CancellationToken ct);
 }

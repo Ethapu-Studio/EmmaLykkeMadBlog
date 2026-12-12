@@ -1,0 +1,657 @@
+@page "/admin/blog/ny"
+@page "/admin/blog/{ArticleId:int}/rediger"
+
+@attribute [Authorize(Roles = "Admin")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Antiforgery
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Options
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+
+@inject IAdminBlogApiClient BlogApi
+@inject IOptions<AntiforgeryOptions> AntiforgerySettings
+
+<PageTitle>@(IsNew ? "Tilføj blogindlæg" : "Rediger blogindlæg") – Emma Lykke</PageTitle>
+
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+<section class="blog-editor"
+         aria-labelledby="be-title">
+
+    <header class="be-header">
+        <p class="be-kicker">Administration</p>
+
+        <h1 id="be-title">
+            @(IsNew
+                ? "Tilføj blogindlæg"
+                : "Rediger blogindlæg")
+        </h1>
+
+        <p class="be-intro">
+            Opret og rediger dine blogindlæg
+            og faglige guides.
+        </p>
+    </header>
+
+    @if (Loading)
+    {
+        <p class="be-message" role="status">
+            Indlæser blogeditor...
+        </p>
+    }
+    else if (ErrorMessage is not null)
+    {
+        <div class="be-message" role="alert">
+            <p>@ErrorMessage</p>
+
+            <a href="/" class="be-secondary">
+                Tilbage til forsiden
+            </a>
+        </div>
+    }
+    else if (Draft is not null)
+    {
+        <div data-blog-editor
+             data-be-id="@(ArticleId ?? 0)"
+             data-be-published="@Published.ToString().ToLowerInvariant()">
+
+            <form data-be-token
+                  data-be-header="@AntiforgerySettings.Value.HeaderName"
+                  data-be-field="@AntiforgerySettings.Value.FormFieldName"
+                  hidden>
+                <AntiforgeryToken />
+            </form>
+
+            <input type="hidden"
+                   data-be-version
+                   value="@Draft.Version" />
+
+            <div class="be-status-bar">
+                <span class="be-status"
+                      data-be-status>
+                    @(IsNew
+                        ? "Ikke gemt"
+                        : Published
+                            ? "Udgivet"
+                            : "Kladde")
+                </span>
+
+                <span class="be-status-message"
+                      data-be-status-message
+                      role="status"
+                      aria-live="polite">
+                </span>
+            </div>
+
+            <form class="be-form"
+                  data-be-form>
+
+                <section class="be-panel"
+                         aria-labelledby="be-details-title">
+
+                    <h2 id="be-details-title">
+                        Oplysninger
+                    </h2>
+
+                    <div class="be-field">
+                        <label for="be-article-title">
+                            Titel
+                        </label>
+
+                        <input type="text"
+                               id="be-article-title"
+                               data-be-title
+                               maxlength="@BlogRules.MaxTitleLength"
+                               value="@Draft.Title"
+                               autocomplete="off"
+                               placeholder="Skriv en titel..." />
+                    </div>
+
+                    <div class="be-field">
+                        <label for="be-description">
+                            Kort beskrivelse
+                        </label>
+
+                        <textarea id="be-description"
+                                  data-be-description
+                                  maxlength="@BlogRules.MaxDescriptionLength"
+                                  rows="4"
+                                  placeholder="En kort introduktion til blogindlægget...">@Draft.ShortDescription</textarea>
+
+                        <p class="be-help">
+                            Beskrivelsen vises på blogoversigten
+                            og i relevante henvisninger.
+                        </p>
+                    </div>
+
+                    <div class="be-field">
+                        <label for="be-category">
+                            Blogkategori
+                        </label>
+
+                        <select id="be-category"
+                                data-be-category
+                                value="@(Draft.CategoryId?.ToString() ?? "")">
+
+                            <option value=""
+                                    selected="@(Draft.CategoryId is null)">
+                                Vælg kategori
+                            </option>
+
+                            @foreach (var category in Categories)
+                            {
+                                <option value="@category.Id"
+                                        selected="@(category.Id == Draft.CategoryId)">
+                                    @category.Name
+                                </option>
+                            }
+                        </select>
+
+                        <button type="button"
+                                class="be-text-button"
+                                data-taxonomy-open>
+                            Administrer kategorier og tags
+                        </button>
+                    </div>
+                </section>
+
+                <section class="be-panel"
+                         aria-labelledby="be-content-title">
+
+                    <h2 id="be-content-title">
+                        Indhold
+                    </h2>
+
+                    <div class="be-content-placeholder">
+                        <p>
+                            Den visuelle indholdseditor
+                            til tekst, billeder og opskrifter
+                            tilføjes i næste udviklingstrin.
+                        </p>
+
+                        @if (Draft.Blocks.Count > 0)
+                        {
+                            <p>
+                                Eksisterende indhold bevares,
+                                når oplysningerne gemmes.
+                            </p>
+                        }
+                    </div>
+                </section>
+
+                <details class="be-panel be-seo">
+                    <summary>
+                        Søgemaskineoptimering (SEO)
+                    </summary>
+
+                    <p class="be-help">
+                        Valgfrit. Blogindlæggets titel og
+                        beskrivelse bruges som standard.
+                    </p>
+
+                    <div class="be-field">
+                        <label for="be-seo-title">
+                            SEO-titel
+                        </label>
+
+                        <input type="text"
+                               id="be-seo-title"
+                               data-be-seo-title
+                               maxlength="@BlogRules.MaxTitleLength"
+                               value="@Draft.SeoTitle" />
+                    </div>
+
+                    <div class="be-field">
+                        <label for="be-seo-description">
+                            SEO-beskrivelse
+                        </label>
+
+                        <textarea id="be-seo-description"
+                                  data-be-seo-description
+                                  maxlength="@BlogRules.MaxDescriptionLength"
+                                  rows="3">@Draft.SeoDescription</textarea>
+                    </div>
+                </details>
+
+                <p class="be-error"
+                   data-be-error
+                   role="alert"
+                   hidden>
+                </p>
+
+                <div class="be-actions">
+                    <a href="/" class="be-secondary">
+                        Annuller
+                    </a>
+
+                    <button type="submit"
+                            class="be-primary"
+                            data-be-save>
+                        @(Published
+                            ? "Gem ændringer som kladde"
+                            : "Gem kladde")
+                    </button>
+                </div>
+
+                <p class="be-help be-save-help">
+                    Dine gemte kladder kan findes under
+                    Administrer kladder.
+                </p>
+            </form>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public int? ArticleId { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private bool IsNew => ArticleId is null;
+
+    private bool Loading = true;
+
+    private bool Published;
+
+    private string? ErrorMessage;
+
+    private AdminBlogDraftRequest? Draft;
+
+    private IReadOnlyList<AdminBlogCategoryResponse>
+        Categories = Array.Empty<AdminBlogCategoryResponse>();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Loading = true;
+        ErrorMessage = null;
+        Published = false;
+        Draft = null;
+        Categories =
+            Array.Empty<AdminBlogCategoryResponse>();
+
+        var http = HttpContext;
+
+        try
+        {
+            if (http is null ||
+                http.User.Identity?.IsAuthenticated != true ||
+                !http.User.IsInRole("Admin"))
+            {
+                ErrorMessage =
+                    "Du har ikke adgang til denne side.";
+
+                return;
+            }
+
+            if (!http.Response.HasStarted)
+            {
+                http.Response.Headers["Cache-Control"] =
+                    "private, no-store, max-age=0";
+
+                http.Response.Headers["Pragma"] =
+                    "no-cache";
+
+                http.Response.Headers["X-Robots-Tag"] =
+                    "noindex, nofollow";
+            }
+
+            var token = await http.GetTokenAsync(
+                "access_token");
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                ErrorMessage =
+                    "Din session er udløbet. Log ind igen.";
+
+                return;
+            }
+
+            if (ArticleId is int id && id <= 0)
+            {
+                ErrorMessage =
+                    "Blogindlægget findes ikke.";
+
+                return;
+            }
+
+            var categories =
+                await BlogApi.GetCategoriesAsync(
+                    token,
+                    http.RequestAborted);
+
+            if (categories.Status != ApiStatus.Ok ||
+                categories.Value is null)
+            {
+                ErrorMessage =
+                    "Blogkategorierne kunne ikke indlæses.";
+
+                return;
+            }
+
+            Categories = categories.Value;
+
+            if (ArticleId is null)
+            {
+                Draft = new AdminBlogDraftRequest();
+
+                return;
+            }
+
+            var result =
+                await BlogApi.GetDraftAsync(
+                    token,
+                    ArticleId.Value,
+                    http.RequestAborted);
+
+            if (result.Status != ApiStatus.Ok ||
+                result.Value is null)
+            {
+                ErrorMessage = result.Status switch
+                {
+                    ApiStatus.NotFound =>
+                        "Blogindlægget findes ikke.",
+
+                    ApiStatus.Denied =>
+                        "Du har ikke adgang. Log ind igen.",
+
+                    _ =>
+                        "Blogindlægget kunne ikke indlæses."
+                };
+
+                return;
+            }
+
+            Draft = result.Value.Draft;
+            Published = result.Value.IsPublished;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+}
+
+<style>
+    .blog-editor {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 1160px;
+        min-width: 0;
+        margin: 0 auto;
+        padding: 2rem 1rem 4rem;
+    }
+
+    .blog-editor .be-header {
+        margin-bottom: 1.75rem;
+    }
+
+    .blog-editor .be-kicker {
+        margin: 0 0 .6rem;
+        color: var(--color-muted);
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .blog-editor h1 {
+        margin: 0 0 .75rem;
+        font-family: var(--font-heading);
+        color: var(--color-primary);
+        font-size: clamp(1.9rem, 4vw, 2.8rem);
+        overflow-wrap: anywhere;
+    }
+
+    .blog-editor .be-intro,
+    .blog-editor .be-help {
+        color: var(--color-muted);
+        line-height: 1.6;
+    }
+
+    .blog-editor .be-intro {
+        margin: 0;
+    }
+
+    .blog-editor .be-help {
+        margin: .4rem 0 0;
+        font-size: .82rem;
+    }
+
+    .blog-editor .be-status-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .75rem;
+        margin-bottom: 1rem;
+    }
+
+    .blog-editor .be-status {
+        display: inline-flex;
+        align-items: center;
+        padding: .35rem .7rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-bg);
+        color: var(--color-primary);
+        font-size: .78rem;
+        font-weight: 600;
+    }
+
+    .blog-editor .be-status-message {
+        min-width: 0;
+        color: var(--color-muted);
+        font-size: .8rem;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-editor .be-form {
+        display: grid;
+        gap: 1.25rem;
+        min-width: 0;
+    }
+
+    .blog-editor .be-panel {
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: 100%;
+        padding: 1.5rem;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+    }
+
+    .blog-editor .be-panel h2 {
+        margin: 0 0 1.25rem;
+        font-family: var(--font-heading);
+        color: var(--color-primary);
+        font-size: 1.45rem;
+    }
+
+    .blog-editor .be-field {
+        display: grid;
+        gap: .45rem;
+        min-width: 0;
+        margin-top: 1.15rem;
+    }
+
+    .blog-editor .be-field label {
+        color: var(--color-primary);
+        font-size: .88rem;
+        font-weight: 600;
+    }
+
+    .blog-editor .be-field input,
+    .blog-editor .be-field textarea,
+    .blog-editor .be-field select {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+        padding: .75rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: 16px;
+    }
+
+    .blog-editor .be-field textarea {
+        resize: vertical;
+        line-height: 1.6;
+    }
+
+    .blog-editor .be-text-button {
+        justify-self: start;
+        min-height: 44px;
+        padding: .45rem 0;
+        border: 0;
+        background: transparent;
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .82rem;
+        text-align: left;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
+    .blog-editor .be-content-placeholder {
+        box-sizing: border-box;
+        min-width: 0;
+        padding: 1.5rem;
+        border: 1px dashed var(--color-border);
+        border-radius: 4px;
+        background: var(--color-bg);
+        color: var(--color-muted);
+        text-align: center;
+        line-height: 1.6;
+    }
+
+    .blog-editor .be-content-placeholder p {
+        margin: 0;
+    }
+
+    .blog-editor .be-content-placeholder p + p {
+        margin-top: .75rem;
+    }
+
+    .blog-editor .be-seo summary {
+        color: var(--color-primary);
+        font-weight: 600;
+        cursor: pointer;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-editor .be-actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: .75rem;
+    }
+
+    .blog-editor .be-primary,
+    .blog-editor .be-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-height: 46px;
+        min-width: 0;
+        padding: .75rem 1.2rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .88rem;
+        font-weight: 600;
+        text-decoration: none;
+        text-align: center;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+    }
+
+    .blog-editor .be-primary {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: #fff;
+    }
+
+    .blog-editor .be-primary:hover:not(:disabled) {
+        background: var(--color-primary-hover);
+    }
+
+    .blog-editor .be-secondary:hover {
+        background: var(--color-bg);
+    }
+
+    .blog-editor button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    .blog-editor input:focus-visible,
+    .blog-editor select:focus-visible,
+    .blog-editor textarea:focus-visible,
+    .blog-editor button:focus-visible,
+    .blog-editor a:focus-visible,
+    .blog-editor summary:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    .blog-editor .be-message,
+    .blog-editor .be-error {
+        box-sizing: border-box;
+        padding: 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-bg);
+        color: var(--color-primary);
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-editor [hidden] {
+        display: none !important;
+    }
+
+    .blog-editor .be-save-help {
+        text-align: right;
+    }
+
+    @@media (max-width: 600px) {
+        .blog-editor {
+            width: 100%;
+            max-width: 100%;
+            padding: 1.5rem 1rem 3rem;
+        }
+
+        .blog-editor .be-panel {
+            padding: 1rem;
+        }
+
+        .blog-editor .be-content-placeholder {
+            padding: 1rem;
+        }
+
+        .blog-editor .be-actions {
+            display: grid;
+            grid-template-columns:
+                repeat(2, minmax(0, 1fr));
+        }
+
+        .blog-editor .be-save-help {
+            text-align: left;
+        }
+    }
+</style>

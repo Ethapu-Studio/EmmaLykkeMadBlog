@@ -26,6 +26,14 @@ public static class BlogEndpoints
             "/drafts",
             ListDraftsAsync);
 
+        group.MapPost(
+                "/drafts/delete",
+                DeleteUnifiedDraftAsync)
+            .RequireRateLimiting("auth")
+            .WithMetadata(
+                new RequestSizeLimitAttribute(
+                    SmallJsonLimit));
+
         // ---------- Article administration ----------
 
         group.MapGet(
@@ -523,6 +531,28 @@ public static class BlogEndpoints
                 ct));
     }
 
+    private static async Task<IResult>
+        DeleteUnifiedDraftAsync(
+            AdminDraftDeleteRequest request,
+            HttpContext http,
+            IAdminDraftApiClient api,
+            CancellationToken ct)
+    {
+        if (!AdminDraftDeleteRules.Valid(request))
+        {
+            return Error(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        var token = await GetAccessTokenAsync(http);
+
+        return ToResult(
+            await api.DeleteDraftAsync(
+                token, request, ct),
+            allowEmptySuccess: true);
+    }
+
     // ---------- Validation helpers ----------
 
     private static bool ValidVersion(string? version) =>
@@ -581,6 +611,7 @@ public static class BlogEndpoints
 
                 var conflict = code is
                     "draft_changed" or
+                    "already_published" or
                     "conflict" or
                     "no_draft" or
                     "not_published" or
@@ -716,6 +747,9 @@ public static class BlogEndpoints
 
             "draft_changed" =>
                 "Kladden er blevet ændret. Genindlæs siden, før du gemmer igen.",
+
+            "already_published" =>
+                "Indholdet er blevet udgivet og kan ikke slettes som kladde.",
 
             "no_draft" =>
                 "Der findes ikke længere en kladde.",
