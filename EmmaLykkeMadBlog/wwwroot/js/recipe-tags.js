@@ -27,6 +27,184 @@
         closeTimer = null;
     }
 
+    // The preview may use the photograph's full rendered width.
+    // Always respect the visible viewport as well.
+
+    function getCardPreviewWidth(trigger, viewportWidth) {
+        const article = trigger.closest("article");
+        const media = article?.querySelector(".media");
+
+        const mediaWidth =
+            media?.getBoundingClientRect().width || 0;
+
+        const articleWidth =
+            article?.getBoundingClientRect().width || 0;
+
+        const availableWidth =
+            mediaWidth > 0
+                ? mediaWidth
+                : articleWidth > 0
+                    ? articleWidth
+                    : viewportWidth;
+
+        return Math.max(
+            1,
+            Math.floor(
+                Math.min(availableWidth, viewportWidth)
+            )
+        );
+    }
+
+    function fitCardTags(panel) {
+        const container = panel.querySelector(
+            "[data-rt-preview-chips]"
+        );
+
+        const more = panel.querySelector("[data-rt-more]");
+
+        if (!container || !more) return;
+
+        const tags = Array.from(
+            container.querySelectorAll("[data-rt-preview-tag]")
+        );
+
+        const expanded =
+            panel.classList.contains("rt-expanded");
+
+        const focusedElement = document.activeElement;
+
+        if (expanded) {
+            tags.forEach(tag => {
+                tag.hidden = false;
+            });
+
+            more.hidden = false;
+            more.textContent = "Vis færre";
+
+            more.setAttribute(
+                "aria-expanded",
+                "true"
+            );
+
+            more.setAttribute(
+                "aria-label",
+                "Vis færre tags"
+            );
+
+            panel.style.width = "max-content";
+
+            return;
+        }
+
+        more.setAttribute(
+            "aria-expanded",
+            "false"
+        );
+
+        function applyVisibleCount(count) {
+            tags.forEach((tag, index) => {
+                tag.hidden = index >= count;
+            });
+
+            const remaining = tags.length - count;
+
+            more.hidden = remaining === 0;
+            more.textContent = `+${remaining}`;
+
+            more.setAttribute(
+                "aria-label",
+                `Vis ${remaining} flere tags`
+            );
+        }
+
+        function fitsWithinTwoRows() {
+            const bounds =
+                container.getBoundingClientRect();
+
+            const tops = [];
+
+            const items = Array.from(container.children)
+                .filter(item => !item.hidden);
+
+            for (const item of items) {
+                const rect =
+                    item.getBoundingClientRect();
+
+                // Do not count clipped or overflowing tags
+                // as successfully fitted items.
+
+                if (
+                    rect.right > bounds.right + 1 ||
+                    rect.left < bounds.left - 1 ||
+                    item.scrollWidth > item.clientWidth + 1
+                ) {
+                    return false;
+                }
+
+                if (!tops.some(
+                    existing =>
+                        Math.abs(existing - rect.top) < 3
+                )) {
+                    tops.push(rect.top);
+                }
+
+                if (tops.length > 2) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // First try all assigned tags using natural sizing.
+        // Small collections therefore remain compact.
+
+        panel.style.width = "max-content";
+
+        let visibleCount = tags.length;
+
+        applyVisibleCount(visibleCount);
+
+        if (fitsWithinTwoRows()) {
+            return;
+        }
+
+        // Use the photograph's available width while finding
+        // the greatest number of complete visible tags.
+
+        panel.style.width = panel.style.maxWidth;
+
+        while (visibleCount > 0) {
+            visibleCount--;
+
+            applyVisibleCount(visibleCount);
+
+            if (fitsWithinTwoRows()) {
+                break;
+            }
+        }
+
+        // Shrink the finished collection naturally whenever
+        // possible without introducing an additional row.
+
+        panel.style.width = "max-content";
+
+        if (!fitsWithinTwoRows()) {
+            panel.style.width = panel.style.maxWidth;
+        }
+
+        // Responsive changes must not leave keyboard focus
+        // on a tag that has become hidden.
+
+        if (
+            tags.includes(focusedElement) &&
+            focusedElement.hidden &&
+            !more.hidden
+        ) {
+            more.focus({ preventScroll: true });
+        }
+    }
+
     function position(trigger, panel) {
         if (!trigger.isConnected || !panel.isConnected) return;
 
@@ -42,11 +220,25 @@
         const rightEdge = leftEdge + width;
         const bottomEdge = topEdge + height;
 
+        const isCard =
+            panel.classList.contains("rt-card-popover");
+
+        const viewportWidth =
+            Math.max(1, width - margin * 2);
+
+        const availableWidth = isCard
+            ? getCardPreviewWidth(trigger, viewportWidth)
+            : viewportWidth;
+
         panel.style.maxWidth =
-            `${Math.max(1, width - margin * 2)}px`;
+            `${availableWidth}px`;
 
         panel.style.maxHeight =
             `${Math.max(1, height - margin * 2)}px`;
+
+        if (isCard) {
+            fitCardTags(panel);
+        }
 
         const anchor = trigger.getBoundingClientRect();
         const box = panel.getBoundingClientRect();
@@ -58,7 +250,39 @@
             Math.min(left, rightEdge - box.width - margin)
         );
 
+        if (isCard) {
+            const media = trigger
+                .closest("article")
+                ?.querySelector(".media");
+
+            if (media) {
+                const mediaBox =
+                    media.getBoundingClientRect();
+
+                const minimumLeft = Math.max(
+                    leftEdge + margin,
+                    mediaBox.left
+                );
+
+                const maximumLeft = Math.min(
+                    rightEdge - margin - box.width,
+                    mediaBox.right - box.width
+                );
+
+                // Align within the photograph whenever possible,
+                // without allowing the popup outside the viewport.
+
+                if (maximumLeft >= minimumLeft) {
+                    left = Math.max(
+                        minimumLeft,
+                        Math.min(left, maximumLeft)
+                    );
+                }
+            }
+        }
+
         let top = anchor.bottom + gap;
+        let placement = "below";
 
         const above = anchor.top - box.height - gap;
 
@@ -67,6 +291,7 @@
             above >= topEdge + margin
         ) {
             top = above;
+            placement = "above";
         }
 
         top = Math.max(
@@ -76,6 +301,26 @@
 
         panel.style.left = `${Math.round(left)}px`;
         panel.style.top = `${Math.round(top)}px`;
+
+        if (isCard) {
+            panel.dataset.rtPlacement = placement;
+
+            const anchorCenter =
+                anchor.left + anchor.width / 2;
+
+            const arrowPosition = Math.max(
+                12,
+                Math.min(
+                    anchorCenter - left,
+                    box.width - 12
+                )
+            );
+
+            panel.style.setProperty(
+                "--rt-arrow-x",
+                `${Math.round(arrowPosition)}px`
+            );
+        }
     }
 
     function closeActive(restoreFocus = false) {
@@ -117,6 +362,8 @@
 
         active = { trigger, panel, mode };
 
+        panel.classList.remove("rt-expanded");
+
         panel.style.visibility = "hidden";
 
         if (supportsPopover) {
@@ -147,7 +394,7 @@
             }
 
             closeActive();
-        }, 180);
+        }, 220);
     }
 
     // Keep card metadata and card dimensions unchanged.
@@ -238,6 +485,40 @@
                 }
             } else {
                 open(trigger, "click");
+            }
+
+            return;
+        }
+
+        const more = event.target.closest("[data-rt-more]");
+
+        if (more) {
+            const panel = more.closest(panelSelector);
+
+            if (
+                !panel ||
+                !active ||
+                active.panel !== panel
+            ) {
+                return;
+            }
+
+            event.preventDefault();
+
+            cancelClose();
+
+            // Keep the overlay open while the visitor
+            // interacts with the complete tag collection.
+            active.mode = "click";
+
+            panel.classList.toggle("rt-expanded");
+
+            position(active.trigger, panel);
+
+            if (more.hidden) {
+                active.trigger.focus({
+                    preventScroll: true
+                });
             }
 
             return;

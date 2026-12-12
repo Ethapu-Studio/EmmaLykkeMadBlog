@@ -34,14 +34,27 @@
              role="group"
              aria-label="Opskriftens tags">
 
-            <div class="rt-chips">
+            <div class="rt-chips rt-preview-chips"
+                 data-rt-preview-chips>
+
                 @foreach (var tag in Tags)
                 {
                     <a class="rt-chip"
+                       data-rt-preview-tag
                        href="@TagUrl(tag.Slug)">
                         @tag.Name
                     </a>
                 }
+
+                <button type="button"
+                        class="rt-chip rt-more"
+                        data-rt-more
+                        aria-expanded="false"
+                        aria-label="Vis flere tags"
+                        hidden>
+                    +0
+                </button>
+
             </div>
 
         </div>
