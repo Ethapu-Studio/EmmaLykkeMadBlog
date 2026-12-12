@@ -1,3 +1,8 @@
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@inject IRecipeApiClient RecipeApi
+
 <header class="site-header">
     <div class="header-top">
         <a class="brand" href="/" aria-label="Emma Lykke – forside">
@@ -18,11 +23,21 @@
 
                             <ul class="dropdown">
                                 <li><a href="/opskrifter">Alle opskrifter</a></li>
-                                <li><a href="/opskrifter?kategori=emma-favoritter">Emma Favoritter</a></li>
-                                <li><a href="/opskrifter?kategori=morgenmad">Morgenmad</a></li>
-                                <li><a href="/opskrifter?kategori=snacks">Snacks</a></li>
-                                <li><a href="/opskrifter?kategori=aftensmad">Aftensmad</a></li>
-                                <li><a href="/opskrifter?kategori=bagning">Bagning</a></li>
+
+                                <li>
+                                    <a href="@CategoryUrl(RecipeCategories.FavoritesSlug)">
+                                        @RecipeCategories.FavoritesName
+                                    </a>
+                                </li>
+
+                                @foreach (var category in NavigationCategories)
+                                {
+                                    <li>
+                                        <a href="@CategoryUrl(category.Slug)">
+                                            @category.Name
+                                        </a>
+                                    </li>
+                                }
                             </ul>
                         </details>
                     </div>
@@ -85,6 +100,40 @@
         <EmmaLykkeMadBlog.Components.Shared.TaxonomyDialog />
     </Authorized>
 </AuthorizeView>
+
+@code {
+    private IReadOnlyList<RecipeCategoryResponse> NavigationCategories
+        = Array.Empty<RecipeCategoryResponse>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await RecipeApi.GetHomeAsync(
+            CancellationToken.None);
+
+        if (result.Status != ApiStatus.Ok ||
+            result.Value is null)
+        {
+            return;
+        }
+
+        // Preserve the administrator's saved ordering.
+        // Favorites is rendered separately at its fixed position.
+        // Only ordinary categories containing published recipes
+        // are exposed in the public navigation.
+
+        NavigationCategories = result.Value.Categories
+            .Where(category =>
+                category.RecipeCount > 0 &&
+                !string.Equals(
+                    category.Slug,
+                    RecipeCategories.FavoritesSlug,
+                    StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    private static string CategoryUrl(string slug) =>
+        $"/opskrifter?kategori={Uri.EscapeDataString(slug)}";
+}
 
 <style>
     .header-top { position: relative; }
