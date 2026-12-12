@@ -37,6 +37,10 @@
         let automaticCategory = null;
         let originalOrder = [];
 
+        let draggedCategoryId = null;
+        let dragTargetId = null;
+        let dragAfterTarget = false;
+
         let view = "categories";
         let busy = false;
         let loaded = false;
@@ -90,6 +94,8 @@
         }
 
         function render() {
+            clearDragState();
+
             const categoryView = view === "categories";
             const unsaved = orderChanged();
 
@@ -106,7 +112,7 @@
                 categoryView ? "Ny kategori" : "Nyt tag";
 
             description.textContent = categoryView
-                ? "Rækkefølgen bestemmer, hvilke kategorier der vises først på forsiden."
+                ? "Træk kategorierne i den ønskede rækkefølge, eller brug pilene. Emma Favoritter ligger altid først."
                 : "Tags kan bruges til at beskrive og finde opskrifter.";
 
             itemsElement.setAttribute(
@@ -309,6 +315,31 @@
             }
 
             actions.append(rename, remove);
+
+            if (view === "categories") {
+                row.classList.add("taxonomy-sortable");
+
+                const handle = document.createElement("span");
+
+                handle.className = "taxonomy-drag-handle";
+                handle.textContent = "\u2807\u2807";
+                handle.setAttribute("aria-hidden", "true");
+                handle.title = `Træk for at flytte ${item.name}`;
+
+                handle.draggable = !blocked;
+
+                if (blocked)
+                    handle.classList.add("taxonomy-drag-disabled");
+
+                handle.addEventListener("dragstart", event => {
+                    startCategoryDrag(event, item.id, row);
+                });
+
+                handle.addEventListener("dragend", clearDragState);
+
+                row.append(handle);
+            }
+
             row.append(info, actions);
 
             if (editing?.id === item.id &&
@@ -465,6 +496,234 @@
                 block: "nearest"
             });
         }
+
+        function canDragCategories() {
+            return dialog.open &&
+                view === "categories" &&
+                loaded &&
+                !busy &&
+                !requiresRefresh &&
+                !editing &&
+                !pendingDelete;
+        }
+
+        function clearDropIndicators() {
+            itemsElement.querySelectorAll(
+                ".taxonomy-drop-before, .taxonomy-drop-after"
+            ).forEach(row => {
+                row.classList.remove(
+                    "taxonomy-drop-before",
+                    "taxonomy-drop-after"
+                );
+            });
+        }
+
+        function clearDragState() {
+            draggedCategoryId = null;
+            dragTargetId = null;
+            dragAfterTarget = false;
+
+            clearDropIndicators();
+
+            itemsElement.querySelectorAll(
+                ".taxonomy-dragging"
+            ).forEach(row => {
+                row.classList.remove("taxonomy-dragging");
+            });
+
+            itemsElement.classList.remove(
+                "taxonomy-is-dragging"
+            );
+        }
+
+        function startCategoryDrag(event, id, row) {
+            if (!canDragCategories() ||
+                !event.dataTransfer ||
+                !categories.some(item => item.id === id)) {
+                event.preventDefault();
+                return;
+            }
+
+            clearDragState();
+
+            draggedCategoryId = id;
+
+            event.dataTransfer.effectAllowed = "move";
+
+            // No names, tokens or private data in the drag payload.
+            event.dataTransfer.setData(
+                "text/plain",
+                String(id)
+            );
+
+            if (typeof event.dataTransfer.setDragImage === "function") {
+                const bounds = row.getBoundingClientRect();
+
+                event.dataTransfer.setDragImage(
+                    row,
+                    Math.min(24, bounds.width / 2),
+                    Math.min(24, bounds.height / 2)
+                );
+            }
+
+            row.classList.add("taxonomy-dragging");
+            itemsElement.classList.add("taxonomy-is-dragging");
+        }
+
+        function getDropPosition(event) {
+            if (!(event.target instanceof Element))
+                return null;
+
+            const row = event.target.closest(
+                ".taxonomy-row[data-taxonomy-id]"
+            );
+
+            if (!row || !itemsElement.contains(row))
+                return null;
+
+            const id = Number(row.dataset.taxonomyId);
+
+            if (id === draggedCategoryId ||
+                !categories.some(item => item.id === id))
+                return null;
+
+            const bounds = row.getBoundingClientRect();
+
+            return {
+                row,
+                id,
+                after: event.clientY >
+                    bounds.top + bounds.height / 2
+            };
+        }
+
+        itemsElement.addEventListener("dragover", event => {
+            if (draggedCategoryId === null ||
+                !canDragCategories())
+                return;
+
+            const target = getDropPosition(event);
+
+            clearDropIndicators();
+
+            if (!target) {
+                dragTargetId = null;
+
+                if (event.dataTransfer)
+                    event.dataTransfer.dropEffect = "none";
+
+                return;
+            }
+
+            event.preventDefault();
+
+            dragTargetId = target.id;
+            dragAfterTarget = target.after;
+
+            if (event.dataTransfer)
+                event.dataTransfer.dropEffect = "move";
+
+            target.row.classList.add(
+                target.after
+                    ? "taxonomy-drop-after"
+                    : "taxonomy-drop-before"
+            );
+        });
+
+        itemsElement.addEventListener("dragleave", event => {
+            if (event.relatedTarget instanceof Node &&
+                itemsElement.contains(event.relatedTarget))
+                return;
+
+            clearDropIndicators();
+            dragTargetId = null;
+        });
+
+        itemsElement.addEventListener("drop", event => {
+            if (draggedCategoryId === null)
+                return;
+
+            event.preventDefault();
+
+            const target = getDropPosition(event);
+
+            if (!canDragCategories() || !target) {
+                clearDragState();
+                return;
+            }
+
+            const sourceId = draggedCategoryId;
+            const targetId = target.id;
+            const after = target.after;
+
+            const from = categories.findIndex(
+                item => item.id === sourceId
+            );
+
+            if (from < 0 || sourceId === targetId) {
+                clearDragState();
+                return;
+            }
+
+            const next = [...categories];
+
+            const [item] = next.splice(from, 1);
+
+            const targetIndex = next.findIndex(
+                entry => entry.id === targetId
+            );
+
+            if (targetIndex < 0) {
+                clearDragState();
+                return;
+            }
+
+            const destination =
+                targetIndex + (after ? 1 : 0);
+
+            next.splice(destination, 0, item);
+
+            clearDragState();
+
+            // The automatic category is not part of this array.
+            // It cannot become a source or destination.
+            if (next.every(
+                (entry, index) => entry.id === categories[index].id
+            )) {
+                return;
+            }
+
+            categories = next;
+
+            showError();
+
+            if (orderChanged()) {
+                const position =
+                    destination + (automaticCategory ? 2 : 1);
+
+                showStatus(
+                    `${item.name} er flyttet til plads ${position}. ` +
+                    "Husk at gemme rækkefølgen."
+                );
+            } else {
+                showStatus("Den oprindelige rækkefølge er gendannet.");
+            }
+
+            render();
+
+            const row = [...itemsElement.children].find(
+                element =>
+                    element.dataset.taxonomyId === String(sourceId)
+            );
+
+            const button = row?.querySelector(
+                "[data-direction]:not(:disabled)"
+            );
+
+            (button || nameInput).focus({
+                preventScroll: true
+            });
+        });
 
         function moveCategory(index, direction) {
             if (busy || requiresRefresh ||
@@ -846,6 +1105,8 @@
         });
 
         dialog.addEventListener("close", () => {
+            clearDragState();
+
             if (changed) {
                 // Refresh public category names and ordering.
                 window.location.reload();

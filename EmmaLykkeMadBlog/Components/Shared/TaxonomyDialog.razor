@@ -226,6 +226,69 @@
         border-bottom: 1px solid var(--color-border);
     }
 
+    .taxonomy-dialog .taxonomy-sortable {
+        position: relative;
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        gap: .5rem;
+    }
+
+    .taxonomy-dialog .taxonomy-drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        min-height: 44px;
+        color: var(--color-muted);
+        font-size: 1.1rem;
+        line-height: 1;
+        letter-spacing: -.18em;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .taxonomy-dialog .taxonomy-drag-handle:hover {
+        color: var(--color-primary);
+    }
+
+    .taxonomy-dialog .taxonomy-drag-handle:active {
+        cursor: grabbing;
+    }
+
+    .taxonomy-dialog .taxonomy-drag-disabled {
+        opacity: .4;
+        cursor: not-allowed;
+    }
+
+    .taxonomy-dialog .taxonomy-dragging {
+        opacity: .4;
+    }
+
+    .taxonomy-dialog .taxonomy-drop-before::before,
+    .taxonomy-dialog .taxonomy-drop-after::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 3px;
+        border-radius: 2px;
+        background: var(--color-primary);
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .taxonomy-dialog .taxonomy-drop-before::before {
+        top: -2px;
+    }
+
+    .taxonomy-dialog .taxonomy-drop-after::after {
+        bottom: -2px;
+    }
+
+    .taxonomy-dialog .taxonomy-is-dragging .taxonomy-sortable {
+        cursor: grabbing;
+    }
+
     .taxonomy-dialog .taxonomy-automatic {
         background: var(--color-bg);
         padding: .85rem .75rem;
@@ -362,9 +425,31 @@
         outline-offset: 3px;
     }
 
+    @@media (hover: none) and (pointer: coarse) {
+        .taxonomy-dialog .taxonomy-drag-handle {
+            display: none;
+        }
+
+        .taxonomy-dialog .taxonomy-sortable {
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+    }
+
     @@media (max-width: 560px) {
         .taxonomy-dialog .taxonomy-row {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        .taxonomy-dialog .taxonomy-sortable {
+            grid-template-columns: 44px minmax(0, 1fr);
+        }
+
+        .taxonomy-dialog .taxonomy-sortable .taxonomy-item-info {
+            grid-column: 2;
+        }
+
+        .taxonomy-dialog .taxonomy-sortable .taxonomy-item-actions {
+            grid-column: 2;
         }
 
         .taxonomy-dialog .taxonomy-item-actions {
@@ -377,6 +462,17 @@
 
         .taxonomy-dialog .taxonomy-order-actions button {
             flex: 1 1 auto;
+        }
+    }
+
+    @@media (max-width: 560px) and (hover: none) and (pointer: coarse) {
+        .taxonomy-dialog .taxonomy-sortable {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .taxonomy-dialog .taxonomy-sortable .taxonomy-item-info,
+        .taxonomy-dialog .taxonomy-sortable .taxonomy-item-actions {
+            grid-column: 1;
         }
     }
 </style>
