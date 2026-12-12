@@ -24,6 +24,74 @@
             @Error("CategorySlug")
         </label>
 
+        <fieldset class="rf-tags">
+            <legend class="rf-label">Tags (valgfrit)</legend>
+
+            <input type="hidden"
+                   name="Form.TagsPresent"
+                   value="true" />
+
+            <p class="rf-hint">
+                Vælg de tags, der passer til opskriften.
+                Du kan vælge flere.
+            </p>
+
+            @if (AvailableTags.Count == 0)
+            {
+                <p class="rf-hint">
+                    Der er endnu ingen tags.
+                    Du kan oprette tags under
+                    Administrer kategorier og tags.
+                </p>
+            }
+            else
+            {
+                <div class="rf-tag-options">
+
+                    @foreach (var tag in AvailableTags)
+                    {
+                        var id = tag.Id.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture);
+
+                        <label class="rf-tag-option">
+
+                            <input type="checkbox"
+                                   name="Form.TagIds"
+                                   value="@id"
+                                   checked="@(Form.TagIds?.Contains(id) == true)" />
+
+                            <span class="rf-tag-chip">
+                                <span class="rf-tag-indicator"
+                                      aria-hidden="true">
+                                </span>
+
+                                <span>@tag.Name</span>
+                            </span>
+
+                        </label>
+                    }
+
+                </div>
+            }
+
+            @if (Form.TagIds?.Any(id =>
+                !AvailableTags.Any(tag =>
+                    tag.Id.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture)
+                    == id)) == true)
+            {
+                <p class="rf-error" role="alert">
+                    Et eller flere tidligere valgte tags findes
+                    ikke længere. Kontrollér dit valg, før du gemmer igen.
+                </p>
+            }
+
+            @Error("TagIds")
+
+        </fieldset>
+
+        @Error("Recipe")
+
         <div class="rf-trio">
             @TextField("Forberedelse (min)", "PrepMinutes", Form.PrepMinutes, 4, "numeric")
             @TextField("Tilberedning (min)", "CookMinutes", Form.CookMinutes, 4, "numeric")
@@ -78,6 +146,7 @@
 @code {
     [Parameter, EditorRequired] public AdminRecipeForm Form { get; set; } = null!;
     [Parameter, EditorRequired] public IReadOnlyList<AdminCategoryResponse> Categories { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<AdminTaxonomyItem> AvailableTags { get; set; } = [];
     // Only the edit page sets these: the picture the recipe has now, and a message about a picture that was rejected.
     [Parameter] public IReadOnlyList<RecipeImageResponse> GalleryImages { get; set; } = [];
     [Parameter] public string GalleryVersion { get; set; } = "";
@@ -85,10 +154,38 @@
     [Parameter] public string? ImageMessage { get; set; }
     [Parameter] public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
 
-    private string? ErrorFor(string key) =>
-        Errors.TryGetValue(key, out var codes) && codes.Length > 0
-            ? AdminRecipeErrorTexts.Danish(key, codes[0])
-            : null;
+    private string? ErrorFor(string key)
+    {
+        if (!Errors.TryGetValue(key, out var codes) ||
+            codes.Length == 0)
+            return null;
+
+        if (key == "TagIds")
+        {
+            return codes[0] switch
+            {
+                "too_many" =>
+                    "Du kan højst vælge 100 tags.",
+
+                "duplicate" =>
+                    "Det samme tag kan ikke vælges flere gange.",
+
+                "not_found" =>
+                    "Et eller flere valgte tags findes ikke længere. Kontrollér dit valg.",
+
+                _ =>
+                    "De valgte tags er ugyldige."
+            };
+        }
+
+        if (key == "Recipe" &&
+            codes[0] == "concurrent_change")
+        {
+            return "Opskriften, kategorien eller et tag er blevet ændret. Kontrollér oplysningerne, før du gemmer igen.";
+        }
+
+        return AdminRecipeErrorTexts.Danish(key, codes[0]);
+    }
 
     // The messages for the ingredient and step rows, handed to the interactive part.
     private Dictionary<string, string> RowErrors() => Errors
@@ -198,6 +295,95 @@
         height: auto;
         margin-bottom: 1rem;
         border-radius: var(--radius-control);
+    }
+
+    .rf-tags {
+        min-width: 0;
+        padding: 0;
+        margin: 0 0 var(--form-field-gap);
+        border: 0;
+    }
+
+    .rf-tags legend {
+        padding: 0;
+        margin-bottom: .35rem;
+    }
+
+    .rf-tag-options {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+    }
+
+    .rf-tag-option {
+        position: relative;
+        display: inline-flex;
+        max-width: 100%;
+        cursor: pointer;
+    }
+
+    .rf-tag-option input[type="checkbox"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .rf-tag-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        min-height: 44px;
+        max-width: 100%;
+        padding: .5rem .85rem;
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font-size: .85rem;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .rf-tag-indicator {
+        flex: 0 0 auto;
+        font-size: 1rem;
+        line-height: 1;
+    }
+
+    .rf-tag-indicator::before {
+        content: "+";
+    }
+
+    .rf-tag-option:hover .rf-tag-chip {
+        border-color: var(--color-primary);
+    }
+
+    .rf-tag-option input:checked + .rf-tag-chip {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: #fff;
+    }
+
+    .rf-tag-option input:checked +
+        .rf-tag-chip .rf-tag-indicator::before {
+        content: "\2713";
+    }
+
+    .rf-tag-option input:focus-visible + .rf-tag-chip {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    .rf-tags .rf-error {
+        display: block;
+        margin-top: .5rem;
     }
 
     .rf-trio {

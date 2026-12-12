@@ -8,6 +8,10 @@ public class AdminRecipeSaveRequest
     public string? Introduction { get; set; }
     public string CategorySlug { get; set; } = "";
 
+    // Null preserves existing associations when updating.
+    // An empty collection explicitly removes all tags.
+    public List<int>? TagIds { get; set; }
+
     public int PrepMinutes { get; set; }
     public int CookMinutes { get; set; }
     public int Servings { get; set; } = 4;

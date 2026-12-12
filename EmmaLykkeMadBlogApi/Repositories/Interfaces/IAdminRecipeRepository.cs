@@ -6,6 +6,10 @@ namespace EmmaLykkeMadBlog.Repositories.Interfaces;
 public interface IAdminRecipeRepository
 {
     Task<int?> GetCategoryIdBySlugAsync(string slug, CancellationToken ct);
+
+    Task<IReadOnlyList<int>> GetExistingTagIdsAsync(
+        IReadOnlyCollection<int> tagIds,
+        CancellationToken ct);
     Task<IReadOnlyList<string>> GetSlugsStartingWithAsync(string prefix, CancellationToken ct);
     Task<IReadOnlyList<AdminCategoryResponse>> GetCategoriesAsync(CancellationToken ct);
     // One query each. Drafts are included, because this is the admin's view.

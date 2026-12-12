@@ -9,12 +9,56 @@ namespace EmmaLykkeMadBlog.Services;
 // Rows keep their place (empty ones included), so the API's error keys point at the right row.
 public static class AdminRecipeFormMapper
 {
+    private static List<int>? ParseTagIds(
+        AdminRecipeForm form,
+        Dictionary<string, string[]> errors)
+    {
+        if (!form.TagsPresent)
+            return null;
+
+        var values = form.TagIds ?? new List<string>();
+
+        if (values.Count > 100)
+        {
+            errors["TagIds"] = ["too_many"];
+            return null;
+        }
+
+        var ids = new List<int>();
+        var seen = new HashSet<int>();
+
+        foreach (var value in values)
+        {
+            if (!int.TryParse(
+                    value,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var id) ||
+                id <= 0)
+            {
+                errors["TagIds"] = ["invalid"];
+                return null;
+            }
+
+            if (!seen.Add(id))
+            {
+                errors["TagIds"] = ["duplicate"];
+                return null;
+            }
+
+            ids.Add(id);
+        }
+
+        return ids;
+    }
+
     public static AdminRecipeSaveRequest ToRequest(AdminRecipeForm form, Dictionary<string, string[]> errors) => new()
     {
         Title = form.Title ?? "",
         ShortDescription = form.ShortDescription ?? "",
         Introduction = form.Introduction,
         CategorySlug = form.CategorySlug ?? "",
+        TagIds = ParseTagIds(form, errors),
         PrepMinutes = ParseWhole(form.PrepMinutes, "PrepMinutes", errors, required: false),
         CookMinutes = ParseWhole(form.CookMinutes, "CookMinutes", errors, required: false),
         Servings = ParseWhole(form.Servings, "Servings", errors, required: true),
@@ -49,6 +93,10 @@ public static class AdminRecipeFormMapper
         ShortDescription = r.ShortDescription,
         Introduction = r.Introduction,
         CategorySlug = r.CategorySlug,
+        TagsPresent = true,
+        TagIds = r.TagIds?
+            .Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .ToList() ?? new List<string>(),
         PrepMinutes = r.PrepMinutes.ToString(CultureInfo.InvariantCulture),
         CookMinutes = r.CookMinutes.ToString(CultureInfo.InvariantCulture),
         Servings = r.Servings.ToString(CultureInfo.InvariantCulture),

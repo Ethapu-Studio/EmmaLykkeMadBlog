@@ -8,6 +8,7 @@
 @using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Authorization
 @inject IAdminRecipeApiClient AdminApi
+@inject IAdminTaxonomyApiClient TaxonomyApi
 @inject NavigationManager Navigation
 
 <PageTitle>Tilføj opskrift – Emma Lykke</PageTitle>
@@ -23,10 +24,10 @@
         <p class="ar-saved" role="status">Opskriften er gemt som kladde.</p>
     }
 
-    @if (categories is null)
+    @if (categories is null || availableTags is null)
     {
         <section class="ar-notice" role="status">
-            <p>Kategorierne kan ikke hentes lige nu. Prøv igen om lidt.</p>
+            <p>Kategorier og tags kan ikke hentes lige nu. Prøv igen om lidt.</p>
         </section>
     }
     else
@@ -39,7 +40,7 @@
                 <p class="ar-summary" role="alert">Der er fejl i formularen. Ret dem, og gem igen.</p>
             }
 
-            <RecipeFormFields Form="Form!" Categories="categories" Errors="errors" />
+            <RecipeFormFields Form="Form!" Categories="categories" AvailableTags="availableTags" Errors="errors" />
 
             @if (notice is not null)
             {
@@ -65,6 +66,7 @@
     [SupplyParameterFromQuery(Name = "gemt")] public string? Saved { get; set; }
 
     private IReadOnlyList<AdminCategoryResponse>? categories;
+    private IReadOnlyList<AdminTaxonomyItem>? availableTags;
     private IReadOnlyDictionary<string, string[]> errors = new Dictionary<string, string[]>();
     private string? notice;
 
@@ -90,11 +92,30 @@
         }
 
         categories = result.Status == ApiStatus.Ok ? result.Value : null;
+
+        var taxonomy = await TaxonomyApi.GetAsync(
+            token, RequestAborted);
+
+        if (taxonomy.Status is 401 or 403)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        availableTags = taxonomy.Status == 200
+            ? taxonomy.Value?.Tags
+            : null;
     }
 
     private async Task Save()
     {
         notice = null;
+
+        if (availableTags is null)
+        {
+            notice = "Tags kunne ikke hentes. Genindlæs siden, før du gemmer.";
+            return;
+        }
 
         // Typos in numbers are answered here, before the API is called.
         var local = new Dictionary<string, string[]>();

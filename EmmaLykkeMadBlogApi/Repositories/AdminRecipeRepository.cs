@@ -12,9 +12,26 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
     public async Task<int?> GetCategoryIdBySlugAsync(string slug, CancellationToken ct) =>
         await db.Category
             .AsNoTracking()
-            .Where(c => c.Slug == slug)
+            .Where(c => c.Slug == slug &&
+                        c.Slug != RecipeCategories.FavoritesSlug)
             .Select(c => (int?)c.Id)
             .FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<int>> GetExistingTagIdsAsync(
+        IReadOnlyCollection<int> tagIds,
+        CancellationToken ct)
+    {
+        if (tagIds.Count == 0)
+            return Array.Empty<int>();
+
+        var ids = tagIds.ToArray();
+
+        return await db.Tag
+            .AsNoTracking()
+            .Where(t => ids.Contains(t.Id))
+            .Select(t => t.Id)
+            .ToListAsync(ct);
+    }
 
     public async Task<string?> GetImagePathAsync(string slug, CancellationToken ct) =>
         await db.Recipe
@@ -52,6 +69,7 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
+            .Include(r => r.RecipeTags)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     // Tracked, so changes (and removed ingredients and steps) are saved by SaveChangesAsync.
@@ -61,6 +79,7 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
+            .Include(r => r.RecipeTags)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     public async Task<int> DeleteBySlugAsync(string slug, CancellationToken ct)

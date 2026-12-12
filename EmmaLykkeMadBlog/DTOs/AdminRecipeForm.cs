@@ -9,6 +9,11 @@ public class AdminRecipeForm
     public string? Introduction { get; set; }
     public string? CategorySlug { get; set; }
 
+    // Distinguish an empty selection from an older form.
+    public bool TagsPresent { get; set; }
+
+    public List<string> TagIds { get; set; } = new();
+
     public string? PrepMinutes { get; set; }
     public string? CookMinutes { get; set; }
     public string? Servings { get; set; } = "4";

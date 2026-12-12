@@ -7,6 +7,8 @@ using EmmaLykkeMadBlog.Repositories.Interfaces;
 using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EmmaLykkeMadBlog.Services;
 
@@ -18,6 +20,7 @@ public class AdminRecipeService(
 {
     private const int MaxIngredients = 60;
     private const int MaxSteps = 40;
+    private const int MaxTags = 100;
     private const int MaxSlugLength = 100;
     private static readonly string[] ReservedSlugs = ["home"];
 
@@ -28,13 +31,34 @@ public class AdminRecipeService(
         var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
         if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
 
+        await ValidateTagsAsync(request.TagIds, errors, ct);
+
         if (errors.Count > 0 || categoryId is null) return Failed(errors);
 
         var slug = await MakeUniqueSlugAsync(request.Title, ct);
         var recipe = ToEntity(request, categoryId.Value, slug, clock.GetUtcNow().UtcDateTime);
 
         recipes.Add(recipe);
-        await recipes.SaveChangesAsync(ct);
+        try
+        {
+            await recipes.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            AddError(errors, "Recipe", "concurrent_change");
+            return Failed(errors);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException pg &&
+                  pg.SqlState is "23503" or "23505")
+        {
+            logger.LogWarning(
+                "Recipe save conflict: {SqlState}",
+                pg.SqlState);
+
+            AddError(errors, "Recipe", "concurrent_change");
+            return Failed(errors);
+        }
 
         Forget(recipe.Slug);
         logger.LogInformation("Admin {UserId} created recipe {RecipeId}", adminId, recipe.Id);
@@ -113,6 +137,40 @@ public class AdminRecipeService(
         return errors;
     }
 
+    private async Task ValidateTagsAsync(
+        List<int>? tagIds,
+        Dictionary<string, List<string>> errors,
+        CancellationToken ct)
+    {
+        // Older clients may omit the collection.
+        if (tagIds is null || tagIds.Count == 0)
+            return;
+
+        if (tagIds.Count > MaxTags)
+        {
+            AddError(errors, "TagIds", "too_many");
+            return;
+        }
+
+        if (tagIds.Any(id => id <= 0))
+        {
+            AddError(errors, "TagIds", "invalid");
+            return;
+        }
+
+        if (tagIds.Distinct().Count() != tagIds.Count)
+        {
+            AddError(errors, "TagIds", "duplicate");
+            return;
+        }
+
+        var existing = await recipes.GetExistingTagIdsAsync(
+            tagIds, ct);
+
+        if (!tagIds.ToHashSet().SetEquals(existing))
+            AddError(errors, "TagIds", "not_found");
+    }
+
     private static bool IsEmpty(AdminRecipeIngredientRequest? item) =>
         item is null ||
         (string.IsNullOrWhiteSpace(item.Name) && item.Amount is null &&
@@ -189,6 +247,8 @@ public class AdminRecipeService(
         recipe.IsPublished = r.IsPublished;
         recipe.IsFavorite = r.IsFavorite;
 
+        ApplyTags(recipe, r.TagIds);
+
         recipe.UpdatedAt = now > recipe.UpdatedAt.AddTicks(10) ? now : recipe.UpdatedAt.AddTicks(10);
 
         // The published date is set the first time the recipe goes live and kept after that.
@@ -214,12 +274,49 @@ public class AdminRecipeService(
         }));
     }
 
+    private static void ApplyTags(
+        Recipe recipe,
+        List<int>? requestedIds)
+    {
+        // Null means the caller did not modify tag selection.
+        if (requestedIds is null)
+            return;
+
+        var selected = requestedIds.ToHashSet();
+
+        // Remove only associations that are no longer selected.
+        recipe.RecipeTags.RemoveAll(
+            association => !selected.Contains(association.TagId));
+
+        var retained = recipe.RecipeTags
+            .Select(association => association.TagId)
+            .ToHashSet();
+
+        // Keep unchanged composite-key entities tracked.
+        // Add only genuinely new associations.
+        foreach (var tagId in selected.OrderBy(id => id))
+        {
+            if (retained.Contains(tagId))
+                continue;
+
+            recipe.RecipeTags.Add(new RecipeTag
+            {
+                Recipe = recipe,
+                TagId = tagId
+            });
+        }
+    }
+
     private static AdminRecipeEditResponse ToEditResponse(Recipe r) => new(r.Slug, r.ImagePath, new AdminRecipeSaveRequest
     {
         Title = r.Title,
         ShortDescription = r.ShortDescription,
         Introduction = r.Introduction,
         CategorySlug = r.Category.Slug,
+        TagIds = r.RecipeTags
+            .Select(association => association.TagId)
+            .OrderBy(id => id)
+            .ToList(),
         PrepMinutes = r.PrepTimeMinutes,
         CookMinutes = r.CookTimeMinutes,
         Servings = r.Servings,
@@ -317,10 +414,31 @@ public class AdminRecipeService(
         var categoryId = await recipes.GetCategoryIdBySlugAsync(request.CategorySlug?.Trim() ?? "", ct);
         if (categoryId is null) AddError(errors, "CategorySlug", "not_found");
 
+        await ValidateTagsAsync(request.TagIds, errors, ct);
+
         if (errors.Count > 0 || categoryId is null) return Failed(errors);
 
         ApplyTo(recipe, request, categoryId.Value, clock.GetUtcNow().UtcDateTime);
-        await recipes.SaveChangesAsync(ct);
+        try
+        {
+            await recipes.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            AddError(errors, "Recipe", "concurrent_change");
+            return Failed(errors);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException pg &&
+                  pg.SqlState is "23503" or "23505")
+        {
+            logger.LogWarning(
+                "Recipe save conflict: {SqlState}",
+                pg.SqlState);
+
+            AddError(errors, "Recipe", "concurrent_change");
+            return Failed(errors);
+        }
 
         Forget(recipe.Slug);
         logger.LogInformation("Admin {UserId} updated recipe {RecipeId}", adminId, recipe.Id);
