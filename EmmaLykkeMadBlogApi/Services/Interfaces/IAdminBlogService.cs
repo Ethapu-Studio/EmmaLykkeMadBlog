@@ -49,6 +49,11 @@ public interface IAdminBlogService
         AdminBlogDraftRequest request,
         CancellationToken ct);
 
+    Task<AdminBlogDraftResult> SaveArticleAsync(
+        Guid adminId,
+        AdminBlogAtomicSaveRequest request,
+        CancellationToken ct);
+
     Task<AdminBlogDraftResult> PublishAsync(
         Guid adminId,
         int articleId,

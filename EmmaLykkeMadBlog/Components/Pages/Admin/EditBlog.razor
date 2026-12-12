@@ -185,39 +185,36 @@
                     </div>
                 </section>
 
-                <details class="be-panel be-seo">
-                    <summary>
-                        Søgemaskineoptimering (SEO)
-                    </summary>
+                <section class="be-panel be-publication"
+                         aria-labelledby="be-publication-title">
 
-                    <p class="be-help">
-                        Valgfrit. Blogindlæggets titel og
-                        beskrivelse bruges som standard.
+                    <h2 id="be-publication-title">
+                        Udgivelse
+                    </h2>
+
+                    <label class="be-publication-option"
+                           for="be-publish">
+
+                        <input type="checkbox"
+                               id="be-publish"
+                               data-be-publish
+                               checked="@Published"
+                               aria-describedby="be-publication-help" />
+
+                        <span>
+                            Udgiv blogindlægget på siden
+                        </span>
+                    </label>
+
+                    <p id="be-publication-help"
+                       class="be-help"
+                       data-be-publication-help>
+                        @(Published
+                            ? "Blogindlægget forbliver udgivet, når du gemmer."
+                            : "Blogindlægget gemmes som kladde og kan findes under Administrer kladder.")
                     </p>
+                </section>
 
-                    <div class="be-field">
-                        <label for="be-seo-title">
-                            SEO-titel
-                        </label>
-
-                        <input type="text"
-                               id="be-seo-title"
-                               data-be-seo-title
-                               maxlength="@BlogRules.MaxTitleLength"
-                               value="@Draft.SeoTitle" />
-                    </div>
-
-                    <div class="be-field">
-                        <label for="be-seo-description">
-                            SEO-beskrivelse
-                        </label>
-
-                        <textarea id="be-seo-description"
-                                  data-be-seo-description
-                                  maxlength="@BlogRules.MaxDescriptionLength"
-                                  rows="3">@Draft.SeoDescription</textarea>
-                    </div>
-                </details>
 
                 <p class="be-error"
                    data-be-error
@@ -234,7 +231,7 @@
                             class="be-primary"
                             data-be-save>
                         @(Published
-                            ? "Gem ændringer som kladde"
+                            ? "Gem og udgiv"
                             : "Gem kladde")
                     </button>
                 </div>
@@ -544,10 +541,34 @@
         margin-top: .75rem;
     }
 
-    .blog-editor .be-seo summary {
+    .blog-editor .be-publication-option {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        min-width: 0;
+        min-height: 44px;
         color: var(--color-primary);
         font-weight: 600;
+        line-height: 1.5;
         cursor: pointer;
+    }
+
+    .blog-editor .be-publication-option input {
+        flex: 0 0 auto;
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        accent-color: var(--color-primary);
+        cursor: pointer;
+    }
+
+    .blog-editor .be-publication-option span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-editor .be-publication .be-help {
+        margin-top: .65rem;
         overflow-wrap: anywhere;
     }
 

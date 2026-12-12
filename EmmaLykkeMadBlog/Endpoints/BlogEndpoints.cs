@@ -34,6 +34,14 @@ public static class BlogEndpoints
                 new RequestSizeLimitAttribute(
                     SmallJsonLimit));
 
+        group.MapPost(
+                "/articles/save",
+                SaveArticleAtomicallyAsync)
+            .RequireRateLimiting("auth")
+            .WithMetadata(
+                new RequestSizeLimitAttribute(
+                    BlogRules.JsonBodyLimit));
+
         // ---------- Article administration ----------
 
         group.MapGet(
@@ -551,6 +559,60 @@ public static class BlogEndpoints
             await api.DeleteDraftAsync(
                 token, request, ct),
             allowEmptySuccess: true);
+    }
+
+    private static async Task<IResult>
+        SaveArticleAtomicallyAsync(
+            AdminBlogAtomicSaveRequest request,
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct)
+    {
+        if (request is null ||
+            request.Draft is null ||
+            request.ArticleId is <= 0)
+        {
+            return Error(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        var errors = BlogContentValidator.Validate(
+            request.Draft,
+            request.IsPublished);
+
+        if (errors.Count != 0)
+        {
+            return ValidationError(errors);
+        }
+
+        var version = request.Draft.Version;
+
+        if (request.ArticleId is null)
+        {
+            if (!string.IsNullOrEmpty(version))
+            {
+                return Error(
+                    StatusCodes.Status409Conflict,
+                    "draft_changed");
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(version) ||
+                 version.Length > 128 ||
+                 version.Any(char.IsControl))
+        {
+            return Error(
+                StatusCodes.Status409Conflict,
+                "draft_changed");
+        }
+
+        var token = await GetAccessTokenAsync(http);
+
+        return ToResult(
+            await api.SaveArticleAsync(
+                token,
+                request,
+                ct));
     }
 
     // ---------- Validation helpers ----------

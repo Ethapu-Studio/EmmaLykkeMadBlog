@@ -322,4 +322,27 @@ public sealed class AdminBlogApiClient(
             useStructuredErrors: true,
             allowEmptySuccess: allowEmptySuccess);
     }
+
+    public Task<ApiResponse<AdminBlogSaveResponse>>
+        SaveArticleAsync(
+            string accessToken,
+            AdminBlogAtomicSaveRequest request,
+            CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return Task.FromResult(
+                new ApiResponse<AdminBlogSaveResponse>(
+                    ApiStatus.Denied));
+        }
+
+        return SendAsync<AdminBlogSaveResponse>(
+            HttpMethod.Post,
+            "admin.blog.save",
+            "api/admin/blog/save",
+            accessToken,
+            request,
+            ct,
+            useStructuredErrors: true);
+    }
 }

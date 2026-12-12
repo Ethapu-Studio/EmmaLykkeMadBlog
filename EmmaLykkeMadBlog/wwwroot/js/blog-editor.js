@@ -29,6 +29,7 @@
                 dirty: false,
                 busy: false,
                 creationUncertain: false,
+                saveUncertain: false,
                 baseline: null
             };
 
@@ -112,16 +113,62 @@
 
             categoryId,
 
-            seoTitle: find(
-                container,
-                "[data-be-seo-title]"
-            ).value.trim() || null,
-
-            seoDescription: find(
-                container,
-                "[data-be-seo-description]"
-            ).value.trim() || null
+            // Public metadata is derived from the
+            // article title and short description.
+            // No administrator-managed SEO fields.
+            seoTitle: null,
+            seoDescription: null
         };
+    }
+
+    function publicationRequested(container) {
+        return find(
+            container,
+            "[data-be-publish]"
+        ).checked;
+    }
+
+    function syncPublication(container) {
+        const state = stateFor(container);
+
+        const requested =
+            publicationRequested(container);
+
+        const currentlyPublished =
+            container.dataset.bePublished === "true";
+
+        const button = find(
+            container,
+            "[data-be-save]"
+        );
+
+        const help = find(
+            container,
+            "[data-be-publication-help]"
+        );
+
+        if (requested) {
+            help.textContent = currentlyPublished
+                ? "Blogindl\u00e6gget forbliver udgivet, n\u00e5r du gemmer."
+                : "Blogindl\u00e6gget bliver synligt p\u00e5 hjemmesiden, n\u00e5r du gemmer.";
+        } else {
+            help.textContent = currentlyPublished
+                ? "Blogindl\u00e6gget fjernes fra hjemmesiden og gemmes som kladde, n\u00e5r du gemmer."
+                : "Blogindl\u00e6gget gemmes som kladde og kan findes under Administrer kladder.";
+        }
+
+        if (!state.busy) {
+            button.textContent = requested
+                ? "Gem og udgiv"
+                : currentlyPublished
+                    ? "Gem som kladde"
+                    : "Gem kladde";
+        }
+
+        button.disabled =
+            state.busy ||
+            state.creationUncertain ||
+            state.saveUncertain;
     }
 
     function setBusy(container, state, value) {
@@ -149,14 +196,11 @@
             "[data-be-save]"
         );
 
-        button.textContent = value
-            ? "Gemmer..."
-            : container.dataset.bePublished === "true"
-                ? "Gem \u00e6ndringer som kladde"
-                : "Gem kladde";
+        if (value) {
+            button.textContent = "Gemmer...";
+        }
 
-        if (state.creationUncertain)
-            button.disabled = true;
+        syncPublication(container);
     }
 
     async function request(
@@ -254,10 +298,69 @@
                         "Kontroll\u00e9r oplysningerne og pr\u00f8v igen.";
                 }
 
+                if (code === "media_not_ready") {
+                    message =
+                        "Billederne kan endnu ikke udgives. Gem blogindl\u00e6gget som kladde.";
+                }
+
+                if (response.status === 400 &&
+                    result?.errors &&
+                    typeof result.errors === "object") {
+
+                    const fields = Object.keys(
+                        result.errors
+                    ).map(key => key.toLowerCase());
+
+                    const hints = [];
+
+                    if (fields.includes("title")) {
+                        hints.push(
+                            "Kontroll\u00e9r titlen."
+                        );
+                    }
+
+                    if (fields.includes("shortdescription")) {
+                        hints.push(
+                            "Kontroll\u00e9r den korte beskrivelse."
+                        );
+                    }
+
+                    if (fields.includes("categoryid")) {
+                        hints.push(
+                            "V\u00e6lg en gyldig blogkategori."
+                        );
+                    }
+
+                    if (fields.some(
+                        key => key.startsWith("blocks")
+                    )) {
+                        hints.push(
+                            "Kontroll\u00e9r blogindl\u00e6ggets indhold."
+                        );
+                    }
+
+                    if (fields.some(
+                        key => key.startsWith("coverimage")
+                    )) {
+                        hints.push(
+                            "Kontroll\u00e9r forsidebilledet."
+                        );
+                    }
+
+                    if (hints.length > 0) {
+                        message = hints.join(" ");
+                    }
+                }
+
                 const failure = new Error(message);
 
                 failure.httpStatus =
                     response.status;
+
+                failure.code =
+                    typeof code === "string"
+                        ? code
+                        : null;
 
                 throw failure;
             }
@@ -330,8 +433,10 @@
         const state = stateFor(container);
 
         if (state.busy ||
-            state.creationUncertain)
+            state.creationUncertain ||
+            state.saveUncertain) {
             return;
+        }
 
         error(container);
 
@@ -344,6 +449,14 @@
             return;
         }
 
+        const publishing =
+            publicationRequested(container);
+
+        const wasPublished =
+            container.dataset.bePublished === "true";
+
+        const creating = state.id === 0;
+
         if (!getAntiforgery(container)) {
             error(
                 container,
@@ -353,148 +466,218 @@
             return;
         }
 
+        if (publishing &&
+            (!fields.title ||
+             !fields.shortDescription ||
+             fields.categoryId === null)) {
+
+            error(
+                container,
+                "Udfyld titel, kort beskrivelse og blogkategori f\u00f8r udgivelse."
+            );
+
+            return;
+        }
+
+        if (wasPublished && !publishing) {
+            if (!window.confirm(
+                "Vil du fjerne blogindl\u00e6gget fra hjemmesiden og gemme det som kladde?"
+            )) {
+                return;
+            }
+        }
+
         setBusy(container, state, true);
-        status(container, "Gemmer kladde...");
+
+        status(
+            container,
+            publishing
+                ? "Gemmer og udgiver..."
+                : "Gemmer kladde..."
+        );
+
+        let mutationAttempted = false;
 
         try {
-            if (state.id === 0) {
-                let created;
-
-                try {
-                    created = validateSaveResponse(
-                        await request(
+            if (!state.baseline) {
+                if (creating) {
+                    state.baseline = {
+                        version: null,
+                        title: "",
+                        shortDescription: "",
+                        categoryId: null,
+                        seoTitle: null,
+                        seoDescription: null,
+                        coverImage: null,
+                        blocks: []
+                    };
+                } else {
+                    state.baseline =
+                        await loadBaseline(
                             container,
-                            root,
-                            "POST",
-                            {
-                                title: fields.title
-                            }
-                        )
-                    );
-                } catch (failure) {
-                    // Unknown creation outcome: do not
-                    // automatically retry a POST that may
-                    // already have committed.
-                    if (!failure.httpStatus ||
-                        failure.httpStatus >= 500) {
-
-                        state.creationUncertain = true;
-
-                        throw new Error(
-                            "Oprettelsen kunne ikke bekr\u00e6ftes. Kontroll\u00e9r Administrer kladder, f\u00f8r du opretter igen."
+                            state
                         );
-                    }
-
-                    throw failure;
                 }
-
-                state.id = created.id;
-
-                container.dataset.beId =
-                    String(created.id);
-
-                find(
-                    container,
-                    "[data-be-version]"
-                ).value = created.version;
-
-                // Retain the identity immediately if
-                // the following draft save fails.
-                window.history.replaceState(
-                    window.history.state,
-                    "",
-                    "/admin/blog/" +
-                        String(created.id) +
-                        "/rediger"
-                );
-
-                state.baseline = {
-                    version: created.version,
-                    title: fields.title,
-                    shortDescription: "",
-                    categoryId: null,
-                    seoTitle: null,
-                    seoDescription: null,
-                    coverImage: null,
-                    blocks: []
-                };
-            } else if (!state.baseline) {
-                state.baseline =
-                    await loadBaseline(
-                        container,
-                        state
-                    );
             }
 
-            // Preserve all existing structured blocks
-            // and image references while editing metadata.
-            const payload = {
+            // Preserve structured blocks and images.
+            // The visual editor will take ownership of
+            // these fields during Stage 8.5.
+            const draft = {
                 ...state.baseline,
                 ...fields,
-                version: find(
-                    container,
-                    "[data-be-version]"
-                ).value
+                version: creating
+                    ? null
+                    : find(
+                        container,
+                        "[data-be-version]"
+                    ).value
             };
+
+            if (publishing &&
+                draft.blocks.length === 0) {
+                throw new Error(
+                    "Tilf\u00f8j indhold til blogindl\u00e6gget f\u00f8r udgivelse."
+                );
+            }
+
+            const payload = {
+                articleId: creating
+                    ? null
+                    : state.id,
+
+                isPublished: publishing,
+                draft
+            };
+
+            mutationAttempted = true;
 
             const saved = validateSaveResponse(
                 await request(
                     container,
-                    root + "/" +
-                        String(state.id) +
-                        "/draft",
-                    "PUT",
+                    root + "/save",
+                    "POST",
                     payload
                 )
             );
 
-            if (saved.id !== state.id) {
+            if (!creating &&
+                saved.id !== state.id) {
+
                 throw new Error(
                     "Det gemte blogindl\u00e6g kunne ikke bekr\u00e6ftes."
                 );
             }
 
-            state.baseline = {
-                ...payload,
-                version: saved.version
-            };
+            state.id = saved.id;
+
+            container.dataset.beId =
+                String(saved.id);
+
+            container.dataset.bePublished =
+                String(publishing);
 
             find(
                 container,
                 "[data-be-version]"
             ).value = saved.version;
 
-            state.dirty = false;
+            state.baseline = {
+                ...draft,
+                version: saved.version
+            };
 
             find(
                 container,
                 "[data-be-status]"
-            ).textContent =
-                container.dataset.bePublished === "true"
-                    ? "Udgivet \u00b7 Kladde gemt"
-                    : "Kladde";
+            ).textContent = publishing
+                ? "Udgivet"
+                : "Kladde";
+
+            state.dirty = false;
+            state.creationUncertain = false;
+            state.saveUncertain = false;
+
+            if (creating) {
+                window.history.replaceState(
+                    window.history.state,
+                    "",
+                    "/admin/blog/" +
+                        String(saved.id) +
+                        "/rediger"
+                );
+
+                const heading =
+                    document.getElementById("be-title");
+
+                if (heading) {
+                    heading.textContent =
+                        "Rediger blogindl\u00e6g";
+                }
+
+                document.title =
+                    "Rediger blogindl\u00e6g \u2013 Emma Lykke";
+            }
 
             status(
                 container,
-                "Kladden er gemt."
+                publishing
+                    ? "Blogindl\u00e6gget er gemt og udgivet."
+                    : wasPublished
+                        ? "Blogindl\u00e6gget er fjernet fra hjemmesiden og gemt som kladde."
+                        : "Kladden er gemt."
             );
         } catch (failure) {
             state.dirty = true;
 
             status(container, "");
 
-            error(
-                container,
-                failure instanceof TypeError ||
-                failure.name === "AbortError"
-                    ? "Gemningen kunne ikke bekr\u00e6ftes. Dine indtastninger er bevaret. Kontroll\u00e9r kladden, f\u00f8r du pr\u00f8ver igen."
-                    : failure.message ||
-                      "Kladden kunne ikke gemmes."
-            );
+            const uncertain =
+                mutationAttempted &&
+                (!failure.httpStatus ||
+                    failure.httpStatus >= 500);
+
+            if (uncertain) {
+                if (creating) {
+                    state.creationUncertain = true;
+
+                    error(
+                        container,
+                        "Gemningen kunne ikke bekr\u00e6ftes. Kontroll\u00e9r Administrer kladder eller blogoversigten, f\u00f8r du opretter igen. Dine indtastninger er bevaret."
+                    );
+                } else {
+                    state.saveUncertain = true;
+
+                    error(
+                        container,
+                        "Gemningen kunne ikke bekr\u00e6ftes. Kontroll\u00e9r det gemte blogindl\u00e6g, f\u00f8r du forts\u00e6tter. Dine indtastninger er bevaret."
+                    );
+                }
+            } else if (
+                mutationAttempted &&
+                failure.httpStatus === 409 &&
+                ["draft_changed", "conflict"].includes(
+                    failure.code
+                )
+            ) {
+                state.saveUncertain = true;
+
+                error(
+                    container,
+                    "Blogindl\u00e6gget er blevet \u00e6ndret. Genindl\u00e6s siden, f\u00f8r du gemmer igen. Dine indtastninger er bevaret."
+                );
+            } else {
+                error(
+                    container,
+                    failure.message ||
+                        "Blogindl\u00e6gget kunne ikke gemmes."
+                );
+            }
         } finally {
             setBusy(container, state, false);
         }
     }
+
 
     document.addEventListener("submit", event => {
         if (!(event.target instanceof Element) ||
@@ -536,6 +719,12 @@
 
         if (!state.busy) {
             state.dirty = true;
+
+            if (event.target.matches(
+                "[data-be-publish]"
+            )) {
+                syncPublication(container);
+            }
 
             status(
                 container,

@@ -95,4 +95,10 @@ public interface IAdminBlogApiClient
             string accessToken,
             AdminCategoryOrderRequest request,
             CancellationToken ct);
+
+    Task<ApiResponse<AdminBlogSaveResponse>>
+        SaveArticleAsync(
+            string accessToken,
+            AdminBlogAtomicSaveRequest request,
+            CancellationToken ct);
 }

@@ -122,6 +122,26 @@ public sealed class AdminBlogController(
                 ct));
     }
 
+    // ---------- Atomic article save ----------
+
+    [HttpPost("save")]
+    [RequestSizeLimit(BlogRules.JsonBodyLimit)]
+    public async Task<IActionResult> SaveArticle(
+        AdminBlogAtomicSaveRequest request,
+        CancellationToken ct)
+    {
+        if (!TryGetAdminId(out var adminId))
+        {
+            return Unauthorized();
+        }
+
+        return DraftResponse(
+            await blog.SaveArticleAsync(
+                adminId,
+                request,
+                ct));
+    }
+
     // ---------- Publication lifecycle ----------
 
     [HttpPost("{id:int}/publish")]
