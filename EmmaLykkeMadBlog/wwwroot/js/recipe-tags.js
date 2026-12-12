@@ -619,9 +619,22 @@
             active.panel.contains(event.target)
         ) {
             cancelClose();
-        } else {
-            closeActive();
+            return;
         }
+
+        // The search filter contains native checkboxes.
+        // Label activation can temporarily move browser focus.
+        // Do not dismiss the filter during tag selection.
+        if (
+            active.panel.classList.contains(
+                "rt-filter-popover"
+            )
+        ) {
+            return;
+        }
+
+        // Preserve the existing recipe card behaviour.
+        closeActive();
     });
 
     // Synchronize native light-dismiss with the button state.
