@@ -316,14 +316,12 @@
     }
 
     /* ---------- Categories ---------- */
-    .home .categories nav {
-        container-name: home-categories;
-        container-type: inline-size;
-    }
-
     .home .category-list {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
+        display: flex;
+        flex-wrap: nowrap;
+        justify-content: space-between;
+        align-items: stretch;
+        gap: 2rem;
         margin: 0;
         padding: 0;
         list-style: none;
@@ -332,12 +330,19 @@
     }
 
     .home .category-list li {
-        display: none;
+        flex: 0 0 auto;
         min-width: 0;
+        max-width: 100%;
     }
 
-    .home .category-list li:nth-child(-n+1) {
-        display: block;
+    /* Safe fallback until dynamic fitting is initialized. */
+    .home .category-list:not(.category-fit-ready)
+        li:not(:first-child) {
+        display: none;
+    }
+
+    .home .category-list.category-fit-ready li[hidden] {
+        display: none;
     }
 
     .home .category-list a {
@@ -346,10 +351,11 @@
         justify-content: flex-start;
         column-gap: .625rem;
         row-gap: .25rem;
-        padding: 1.25rem .75rem 1.25rem 0;
+        padding: 1.25rem 0;
         min-height: 76px;
         flex-wrap: wrap;
         align-content: center;
+        height: 100%;
     }
 
     .home .cat-name {
@@ -365,35 +371,18 @@
         min-width: 0;
     }
 
-    @@container home-categories (min-width: 340px) {
-        .home .category-list {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .home .category-list li:nth-child(-n+2) {
-            display: block;
-        }
+    /* Measure complete category groups without wrapping. */
+    .home .category-list.category-fit-measuring li {
+        display: block !important;
+        max-width: none;
+        width: max-content;
     }
 
-    @@container home-categories (min-width: 850px) {
-        .home .category-list {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-
-        .home .category-list li:nth-child(-n+3) {
-            display: block;
-        }
+    .home .category-list.category-fit-measuring a {
+        flex-wrap: nowrap;
+        white-space: nowrap;
     }
 
-    @@container home-categories (min-width: 1200px) {
-        .home .category-list {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-
-        .home .category-list li:nth-child(-n+4) {
-            display: block;
-        }
-    }
 
     .home .category-list a:hover .cat-name {
         text-decoration: underline;
@@ -512,7 +501,7 @@
         }
 
         .home .category-list a {
-            padding: 1rem .75rem 1rem 0;
+            padding: 1rem 0;
         }
     }
 
