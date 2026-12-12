@@ -3,6 +3,7 @@
 
     const editors = new Map();
     const galleries = new Map();
+    const galleryKeys = new WeakMap();
 
     function initEditor(root) {
         const get = selector => root.querySelector(selector);
@@ -484,99 +485,630 @@
     }
 
     function initGallery(root) {
-        const slides = Array.from(root.querySelectorAll("[data-gallery-slide]"));
-        const dots = Array.from(root.querySelectorAll("[data-slide-index]"));
+        const slides = Array.from(
+            root.querySelectorAll("[data-gallery-slide]")
+        );
 
-        if (slides.length < 2) return () => {};
+        const dots = Array.from(
+            root.querySelectorAll("[data-slide-index]")
+        );
 
-        const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-        const pauseButton = root.querySelector('[data-slide-action="pause"]');
+        if (slides.length < 2) {
+            return () => {};
+        }
+
+        const motion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)"
+        );
+
+        const pauseButton = root.querySelector(
+            '[data-slide-action="pause"]'
+        );
+
+        const status = root.querySelector(
+            "[data-gallery-status]"
+        );
+
+        const transitionDuration = 250;
+        const autoplayInterval = 3500;
+
+        const listeners = new AbortController();
+        const signal = listeners.signal;
 
         let index = 0;
+        let requestedIndex = 0;
+        let requestVersion = 0;
+
         let timer = null;
+        let focusTimer = null;
+
         let paused = motion.matches;
-        let hovered = false;
+        let hovered = root.matches(":hover");
 
-        function show(next) {
-            index = (next + slides.length) % slides.length;
+        let disposed = false;
+        let animations = [];
+        let gesture = null;
 
-            slides.forEach((image, i) => { image.hidden = i !== index; });
+        function normalize(value) {
+            return (
+                (value % slides.length) + slides.length
+            ) % slides.length;
+        }
 
+        function updateDots() {
             dots.forEach((dot, i) => {
-                if (i === index) dot.setAttribute("aria-current", "true");
-                else dot.removeAttribute("aria-current");
+                if (i === index) {
+                    dot.setAttribute(
+                        "aria-current",
+                        "true"
+                    );
+                } else {
+                    dot.removeAttribute(
+                        "aria-current"
+                    );
+                }
             });
         }
 
-        function restart() {
+        function settle() {
+            const previousAnimations = animations;
+
+            animations = [];
+
+            previousAnimations.forEach(animation => {
+                animation.cancel();
+            });
+
+            slides.forEach((image, i) => {
+                const current = i === index;
+
+                image.hidden = !current;
+
+                image.setAttribute(
+                    "aria-hidden",
+                    current ? "false" : "true"
+                );
+
+                image.style.zIndex = current
+                    ? "1"
+                    : "";
+            });
+
+            updateDots();
+        }
+
+        function clearTimer() {
             clearInterval(timer);
+            timer = null;
+        }
 
-            pauseButton.textContent = paused ? "▶" : "Ⅱ";
-            pauseButton.setAttribute(
-                "aria-label",
-                paused ? "Start billedvisning" : "Sæt billedvisning på pause"
-            );
+        function restart() {
+            clearTimer();
 
-            if (!paused && !hovered &&
+            if (disposed || !root.isConnected) {
+                return;
+            }
+
+            if (pauseButton) {
+                pauseButton.dataset.paused =
+                    paused ? "true" : "false";
+
+                pauseButton.setAttribute(
+                    "aria-label",
+                    paused
+                        ? "Start billedvisning"
+                        : "Sæt billedvisning på pause"
+                );
+            }
+
+            if (
+                !paused &&
+                !hovered &&
+                !gesture &&
                 !root.contains(document.activeElement) &&
-                !document.hidden) {
-                timer = setInterval(() => show(index + 1), 5000);
+                !document.hidden
+            ) {
+                timer = setInterval(() => {
+                    show(
+                        requestedIndex + 1,
+                        1,
+                        false
+                    );
+                }, autoplayInterval);
             }
         }
 
-        root.addEventListener("click", event => {
+        // Load the neighbouring slides before they are needed.
+        // Leave the first photograph's original priority intact.
+
+        function prepareNeighbours() {
+            if (disposed) return;
+
+            const neighbours = new Set([
+                normalize(index + 1),
+                normalize(index - 1)
+            ]);
+
+            neighbours.forEach(i => {
+                const image = slides[i];
+
+                if (image && i !== index) {
+                    image.loading = "eager";
+                }
+            });
+        }
+
+        async function waitForImage(image) {
+            image.loading = "eager";
+
+            if (
+                image.complete &&
+                image.naturalWidth > 0
+            ) {
+                return true;
+            }
+
+            try {
+                await image.decode();
+
+                return image.naturalWidth > 0;
+            } catch {
+                return (
+                    image.complete &&
+                    image.naturalWidth > 0
+                );
+            }
+        }
+
+        async function show(
+            next,
+            direction = 1,
+            userInitiated = true
+        ) {
+            if (
+                disposed ||
+                !Number.isInteger(next)
+            ) {
+                return;
+            }
+
+            const target = normalize(next);
+            const version = ++requestVersion;
+
+            requestedIndex = target;
+
+            if (target === index) {
+                return;
+            }
+
+            const incoming = slides[target];
+
+            // Keep the existing photograph visible until
+            // the next photograph is ready.
+
+            const ready = await waitForImage(incoming);
+
+            if (
+                disposed ||
+                version !== requestVersion ||
+                !root.isConnected
+            ) {
+                return;
+            }
+
+            if (!ready) {
+                requestedIndex = index;
+
+                if (userInitiated && status) {
+                    status.textContent =
+                        "Billedet kunne ikke vises.";
+                }
+
+                return;
+            }
+
+            // Finish any interrupted animation cleanly.
+            // Rapid clicks never leave extra visible slides.
+
+            settle();
+
+            const outgoing = slides[index];
+
+            index = target;
+
+            incoming.hidden = false;
+
+            incoming.setAttribute(
+                "aria-hidden",
+                "false"
+            );
+
+            outgoing.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+            updateDots();
+
+            if (userInitiated && status) {
+                status.textContent =
+                    `Billede ${index + 1} af ${slides.length}`;
+            }
+
+            if (
+                motion.matches ||
+                document.hidden ||
+                typeof incoming.animate !== "function"
+            ) {
+                settle();
+                prepareNeighbours();
+                return;
+            }
+
+            outgoing.style.zIndex = "1";
+            incoming.style.zIndex = "2";
+
+            const offset = direction < 0
+                ? -100
+                : 100;
+
+            const options = {
+                duration: transitionDuration,
+                easing: "cubic-bezier(.22,.61,.36,1)",
+                fill: "both"
+            };
+
+            const exitAnimation = outgoing.animate(
+                [
+                    {
+                        transform: "translateX(0%)"
+                    },
+                    {
+                        transform:
+                            `translateX(${-offset}%)`
+                    }
+                ],
+                options
+            );
+
+            const enterAnimation = incoming.animate(
+                [
+                    {
+                        transform:
+                            `translateX(${offset}%)`
+                    },
+                    {
+                        transform: "translateX(0%)"
+                    }
+                ],
+                options
+            );
+
+            const currentAnimations = [
+                exitAnimation,
+                enterAnimation
+            ];
+
+            animations = currentAnimations;
+
+            Promise.all(
+                currentAnimations.map(
+                    animation => animation.finished
+                )
+            ).then(() => {
+
+                if (
+                    disposed ||
+                    animations !== currentAnimations
+                ) {
+                    return;
+                }
+
+                settle();
+                prepareNeighbours();
+
+            }).catch(() => {
+                // Animation cancellation is expected when
+                // the visitor navigates rapidly.
+            });
+
+            prepareNeighbours();
+        }
+
+        function navigate(direction) {
+            show(
+                requestedIndex + direction,
+                direction,
+                true
+            );
+
+            restart();
+        }
+
+        function clickHandler(event) {
+            if (!(event.target instanceof Element)) {
+                return;
+            }
+
             const button = event.target.closest("button");
-            if (!button || !root.contains(button)) return;
+
+            if (
+                !button ||
+                !root.contains(button)
+            ) {
+                return;
+            }
 
             switch (button.dataset.slideAction) {
-                case "prev": show(index - 1); break;
-                case "next": show(index + 1); break;
-                case "pause": paused = !paused; break;
+                case "prev":
+                    navigate(-1);
+                    return;
+
+                case "next":
+                    navigate(1);
+                    return;
+
+                case "pause":
+                    paused = !paused;
+                    break;
+
                 default:
-                    if (button.dataset.slideIndex !== undefined)
-                        show(Number(button.dataset.slideIndex));
+                    if (
+                        button.dataset.slideIndex !== undefined
+                    ) {
+                        const next = Number(
+                            button.dataset.slideIndex
+                        );
+
+                        if (
+                            Number.isInteger(next) &&
+                            next >= 0 &&
+                            next < slides.length
+                        ) {
+                            show(
+                                next,
+                                next < requestedIndex
+                                    ? -1
+                                    : 1,
+                                true
+                            );
+                        }
+                    }
+
                     break;
             }
 
             restart();
-        });
+        }
 
-        root.addEventListener("keydown", event => {
-            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        root.addEventListener(
+            "click",
+            clickHandler,
+            { signal }
+        );
+
+        root.addEventListener(
+            "keydown",
+            event => {
+                if (
+                    event.key !== "ArrowLeft" &&
+                    event.key !== "ArrowRight"
+                ) {
+                    return;
+                }
+
+                if (
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey
+                ) {
+                    return;
+                }
+
                 event.preventDefault();
-                show(index + (event.key === "ArrowLeft" ? -1 : 1));
+
+                navigate(
+                    event.key === "ArrowLeft"
+                        ? -1
+                        : 1
+                );
+            },
+            { signal }
+        );
+
+        // Suspend autoplay while the visitor is interacting.
+
+        root.addEventListener(
+            "mouseenter",
+            () => {
+                hovered = true;
                 restart();
-            }
-        });
+            },
+            { signal }
+        );
 
-        root.addEventListener("mouseenter", () => {
-            hovered = true;
-            restart();
-        });
+        root.addEventListener(
+            "mouseleave",
+            () => {
+                hovered = false;
+                restart();
+            },
+            { signal }
+        );
 
-        root.addEventListener("mouseleave", () => {
-            hovered = false;
-            restart();
-        });
+        root.addEventListener(
+            "focusin",
+            restart,
+            { signal }
+        );
 
-        root.addEventListener("focusin", restart);
-        root.addEventListener("focusout", () => setTimeout(restart, 0));
-        document.addEventListener("visibilitychange", restart);
+        root.addEventListener(
+            "focusout",
+            () => {
+                clearTimeout(focusTimer);
 
-        function motionChanged(event) {
-            if (event.matches) paused = true;
+                focusTimer = setTimeout(
+                    restart,
+                    0
+                );
+            },
+            { signal }
+        );
+
+        // Mobile swipe navigation.
+        // Vertical scrolling and pinch zoom remain available.
+
+        root.addEventListener(
+            "pointerdown",
+            event => {
+                if (
+                    event.pointerType !== "touch" ||
+                    !event.isPrimary
+                ) {
+                    return;
+                }
+
+                if (
+                    event.target instanceof Element &&
+                    event.target.closest("button")
+                ) {
+                    return;
+                }
+
+                gesture = {
+                    id: event.pointerId,
+                    x: event.clientX,
+                    y: event.clientY,
+                    started: performance.now()
+                };
+
+                clearTimer();
+
+                try {
+                    root.setPointerCapture(
+                        event.pointerId
+                    );
+                } catch {
+                    // Pointer capture is optional.
+                }
+            },
+            { signal }
+        );
+
+        root.addEventListener(
+            "pointerup",
+            event => {
+                if (
+                    !gesture ||
+                    gesture.id !== event.pointerId
+                ) {
+                    return;
+                }
+
+                const start = gesture;
+
+                gesture = null;
+
+                const dx = event.clientX - start.x;
+                const dy = event.clientY - start.y;
+
+                const elapsed =
+                    performance.now() - start.started;
+
+                const threshold = Math.max(
+                    35,
+                    Math.min(
+                        65,
+                        root.clientWidth * .12
+                    )
+                );
+
+                if (
+                    elapsed < 1000 &&
+                    Math.abs(dx) >= threshold &&
+                    Math.abs(dx) > Math.abs(dy) * 1.5
+                ) {
+                    navigate(dx < 0 ? 1 : -1);
+                } else {
+                    restart();
+                }
+            },
+            { signal }
+        );
+
+        function cancelGesture() {
+            if (!gesture) return;
+
+            gesture = null;
+
             restart();
         }
 
-        motion.addEventListener("change", motionChanged);
+        root.addEventListener(
+            "pointercancel",
+            cancelGesture,
+            { signal }
+        );
 
-        show(0);
+        root.addEventListener(
+            "lostpointercapture",
+            cancelGesture,
+            { signal }
+        );
+
+        document.addEventListener(
+            "visibilitychange",
+            () => {
+                if (document.hidden) {
+                    settle();
+                }
+
+                restart();
+            },
+            { signal }
+        );
+
+        function motionChanged(event) {
+            if (event.matches) {
+                paused = true;
+                settle();
+            }
+
+            restart();
+        }
+
+        motion.addEventListener(
+            "change",
+            motionChanged
+        );
+
+        settle();
+        prepareNeighbours();
         restart();
 
         return () => {
-            clearInterval(timer);
-            document.removeEventListener("visibilitychange", restart);
-            motion.removeEventListener("change", motionChanged);
+            disposed = true;
+
+            requestVersion++;
+
+            clearTimer();
+            clearTimeout(focusTimer);
+
+            gesture = null;
+
+            listeners.abort();
+
+            motion.removeEventListener(
+                "change",
+                motionChanged
+            );
+
+            animations.forEach(
+                animation => animation.cancel()
+            );
+
+            animations = [];
         };
     }
 
@@ -589,9 +1121,13 @@
         }
 
         for (const [root, cleanup] of galleries) {
-            if (!root.isConnected) {
+            if (
+                !root.isConnected ||
+                galleryKeys.get(root) !== root.dataset.galleryKey
+            ) {
                 cleanup();
                 galleries.delete(root);
+                galleryKeys.delete(root);
             }
         }
 
@@ -600,7 +1136,17 @@
         });
 
         document.querySelectorAll("[data-recipe-gallery]").forEach(root => {
-            if (!galleries.has(root)) galleries.set(root, initGallery(root));
+            if (!galleries.has(root)) {
+                galleryKeys.set(
+                    root,
+                    root.dataset.galleryKey
+                );
+
+                galleries.set(
+                    root,
+                    initGallery(root)
+                );
+            }
         });
     }
 
@@ -610,7 +1156,9 @@
         // Also supports Blazor enhanced navigation.
         new MutationObserver(initialize).observe(document.body, {
             childList: true,
-            subtree: true
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-gallery-key"]
         });
     }
 

@@ -112,7 +112,7 @@
                 categoryView ? "Ny kategori" : "Nyt tag";
 
             description.textContent = categoryView
-                ? "Træk kategorierne i den ønskede rækkefølge, eller brug pilene. Emma Favoritter ligger altid først."
+                ? "Træk kategorierne i den ønskede rækkefølge, eller brug pilene. Emmas Favoritter ligger altid først."
                 : "Tags kan bruges til at beskrive og finde opskrifter.";
 
             itemsElement.setAttribute(
