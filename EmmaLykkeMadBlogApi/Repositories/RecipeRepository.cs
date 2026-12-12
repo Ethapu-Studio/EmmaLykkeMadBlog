@@ -36,15 +36,33 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
                 p.Recipe.ImagePath, p.Recipe.ImageAlt))
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<RecipeCategoryResponse>> GetCategoriesWithCountsAsync(CancellationToken ct) =>
-        await db.Category
+    public async Task<IReadOnlyList<RecipeCategoryResponse>>
+        GetCategoriesWithCountsAsync(CancellationToken ct)
+    {
+        var categories = await db.Category
             .AsNoTracking()
             .Where(c => c.Recipes.Any(r => r.IsPublished))
             .OrderBy(c => c.SortOrder)
             .ThenBy(c => c.Name)
             .ThenBy(c => c.Id)
-            .Select(c => new RecipeCategoryResponse(c.Name, c.Slug, c.Recipes.Count(r => r.IsPublished)))
+            .Select(c => new RecipeCategoryResponse(
+                c.Name,
+                c.Slug,
+                c.Recipes.Count(r => r.IsPublished)))
             .ToListAsync(ct);
+
+        var favoriteCount = await db.Recipe
+            .AsNoTracking()
+            .CountAsync(r => r.IsPublished && r.IsFavorite, ct);
+
+        // Always first, including when there are no favorites.
+        categories.Insert(0, new RecipeCategoryResponse(
+            RecipeCategories.FavoritesName,
+            RecipeCategories.FavoritesSlug,
+            favoriteCount));
+
+        return categories;
+    }
     
     
     // One call. Split query so ingredients, steps and tags do not multiply each other's rows.
@@ -86,8 +104,16 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
     {
         var query = db.Recipe.AsNoTracking().Where(r => r.IsPublished);
 
-        if (!string.IsNullOrWhiteSpace(categorySlug))
+        if (categorySlug == RecipeCategories.FavoritesSlug)
+        {
+            // Favorites are an additional implicit category.
+            // The recipe retains its ordinary CategoryId.
+            query = query.Where(r => r.IsFavorite);
+        }
+        else if (!string.IsNullOrWhiteSpace(categorySlug))
+        {
             query = query.Where(r => r.Category.Slug == categorySlug);
+        }
 
         // Every word must match the title, the short description or an ingredient name.
         foreach (var word in SearchWords(search))

@@ -10,7 +10,11 @@ public sealed record AdminTaxonomyItem(
 
 public sealed record AdminTaxonomyResponse(
     IReadOnlyList<AdminTaxonomyItem> Categories,
-    IReadOnlyList<AdminTaxonomyItem> Tags);
+    IReadOnlyList<AdminTaxonomyItem> Tags)
+{
+    // Kept separate from database categories and saved ordering.
+    public AdminTaxonomyItem? AutomaticCategory { get; init; }
+}
 
 public sealed record AdminTaxonomyNameRequest(string? Name);
 

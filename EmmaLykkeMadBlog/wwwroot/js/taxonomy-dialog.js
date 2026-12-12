@@ -34,6 +34,7 @@
 
         let categories = [];
         let tags = [];
+        let automaticCategory = null;
         let originalOrder = [];
 
         let view = "categories";
@@ -143,12 +144,18 @@
 
             const items = currentItems();
 
+            if (categoryView && automaticCategory) {
+                itemsElement.append(
+                    renderAutomaticCategory(automaticCategory)
+                );
+            }
+
             if (items.length === 0) {
                 const empty = document.createElement("p");
 
                 empty.className = "auth-hint";
                 empty.textContent = categoryView
-                    ? "Der er endnu ingen kategorier."
+                    ? "Der er endnu ingen øvrige kategorier."
                     : "Der er endnu ingen tags.";
 
                 itemsElement.append(empty);
@@ -160,6 +167,54 @@
                     renderItem(item, index, items.length)
                 );
             });
+        }
+
+        function renderAutomaticCategory(item) {
+            const row = document.createElement("div");
+
+            row.className =
+                "taxonomy-row taxonomy-automatic";
+
+            row.dataset.taxonomyAutomatic = "true";
+
+            const info = document.createElement("div");
+            info.className = "taxonomy-item-info";
+
+            const name = document.createElement("span");
+            name.className = "taxonomy-item-name";
+            name.textContent = item.name;
+
+            const count = document.createElement("span");
+            count.className = "taxonomy-item-count";
+
+            const total = item.recipeCount;
+            const published = item.publishedRecipeCount;
+
+            count.textContent =
+                `${total} ${total === 1 ? "opskrift" : "opskrifter"}` +
+                ` · ${published} udgivet`;
+
+            const explanation = document.createElement("span");
+            explanation.className = "taxonomy-item-count";
+            explanation.textContent =
+                "Automatisk kategori · Fast placering";
+
+            info.append(name, count, explanation);
+
+            const actions = document.createElement("div");
+            actions.className = "taxonomy-item-actions";
+
+            const locked = document.createElement("span");
+            locked.className = "taxonomy-locked";
+            locked.textContent = "Låst";
+            locked.title =
+                "Kategorien kan ikke flyttes, redigeres eller slettes.";
+
+            actions.append(locked);
+
+            row.append(info, actions);
+
+            return row;
         }
 
         function renderItem(item, index, count) {
@@ -430,7 +485,7 @@
             showError();
 
             showStatus(
-                `${item.name} er flyttet til plads ${target + 1}. ` +
+                `${item.name} er flyttet til plads ${target + (automaticCategory ? 2 : 1)}. ` +
                 "Husk at gemme rækkefølgen."
             );
 
@@ -508,6 +563,7 @@
 
             categories = data.categories;
             tags = data.tags;
+            automaticCategory = data.automaticCategory ?? null;
             originalOrder = currentOrder();
 
             loaded = true;
@@ -815,6 +871,7 @@
 
             categories = [];
             tags = [];
+            automaticCategory = null;
             originalOrder = [];
 
             editing = null;

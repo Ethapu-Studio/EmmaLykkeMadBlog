@@ -40,7 +40,27 @@ public sealed class AdminTaxonomyRepository(
                 t.RecipeTags.Count(rt => rt.Recipe.IsPublished)))
             .ToListAsync(ct);
 
-        return new AdminTaxonomyResponse(categories, tags);
+        var favoriteCounts = await db.Recipe
+            .AsNoTracking()
+            .Where(r => r.IsFavorite)
+            .GroupBy(r => 1)
+            .Select(group => new
+            {
+                Total = group.Count(),
+                Published = group.Count(r => r.IsPublished)
+            })
+            .SingleOrDefaultAsync(ct);
+
+        return new AdminTaxonomyResponse(categories, tags)
+        {
+            AutomaticCategory = new AdminTaxonomyItem(
+                0,
+                RecipeCategories.FavoritesName,
+                RecipeCategories.FavoritesSlug,
+                0,
+                favoriteCounts?.Total ?? 0,
+                favoriteCounts?.Published ?? 0)
+        };
     }
 
     public Task<List<Category>> GetCategoriesAsync(

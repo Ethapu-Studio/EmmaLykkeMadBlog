@@ -51,7 +51,8 @@ public sealed class AdminTaxonomyService(
             var categories =
                 await repository.GetCategoriesAsync(token);
 
-            if (categories.Any(c => SameName(c.Name, normalized)))
+            if (IsReservedCategoryName(normalized) ||
+                categories.Any(c => SameName(c.Name, normalized)))
                 return Fail("duplicate_name");
 
             // Normalize ordering before appending the new category.
@@ -63,7 +64,8 @@ public sealed class AdminTaxonomyService(
                 Name = normalized,
                 Slug = UniqueSlug(
                     normalized,
-                    categories.Select(c => c.Slug),
+                    categories.Select(c => c.Slug)
+                        .Append(RecipeCategories.FavoritesSlug),
                     "kategori"),
                 SortOrder = categories.Count
             });
@@ -92,8 +94,9 @@ public sealed class AdminTaxonomyService(
             if (category is null)
                 return Fail("not_found");
 
-            if (categories.Any(c =>
-                c.Id != id && SameName(c.Name, normalized)))
+            if (IsReservedCategoryName(normalized) ||
+                categories.Any(c =>
+                    c.Id != id && SameName(c.Name, normalized)))
                 return Fail("duplicate_name");
 
             var slugs =
@@ -342,6 +345,13 @@ public sealed class AdminTaxonomyService(
             ? text
             : null;
     }
+
+    private static bool IsReservedCategoryName(string name) =>
+        SameName(name, RecipeCategories.FavoritesName) ||
+        string.Equals(
+            UniqueSlug(name, Array.Empty<string>(), "kategori"),
+            RecipeCategories.FavoritesSlug,
+            StringComparison.OrdinalIgnoreCase);
 
     private static bool SameName(string left, string right) =>
         string.Equals(
