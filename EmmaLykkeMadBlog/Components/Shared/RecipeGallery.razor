@@ -28,7 +28,7 @@
                 data-slide-action="prev"
                 aria-label="Forrige billede">
 
-            <svg width="23" height="23"
+            <svg width="20" height="20"
                  viewBox="0 0 24 24"
                  fill="none"
                  stroke="currentColor"
@@ -46,7 +46,7 @@
                 data-slide-action="next"
                 aria-label="Næste billede">
 
-            <svg width="23" height="23"
+            <svg width="20" height="20"
                  viewBox="0 0 24 24"
                  fill="none"
                  stroke="currentColor"
@@ -80,7 +80,7 @@
                 aria-label="Sæt billedvisning på pause">
 
             <svg class="rg-icon-pause"
-                 width="18" height="18"
+                 width="16" height="16"
                  viewBox="0 0 24 24"
                  fill="none"
                  stroke="currentColor"
@@ -91,7 +91,7 @@
             </svg>
 
             <svg class="rg-icon-play"
-                 width="18" height="18"
+                 width="16" height="16"
                  viewBox="0 0 24 24"
                  fill="currentColor"
                  aria-hidden="true">
@@ -170,8 +170,8 @@
     .recipe-gallery .rg-arrow {
         top: 50%;
         transform: translateY(-50%);
-        width: var(--control-height);
-        height: var(--control-height);
+        width: 38px;
+        height: 38px;
     }
 
     .recipe-gallery .rg-prev {
@@ -235,8 +235,8 @@
     .recipe-gallery .rg-pause {
         bottom: var(--space-sm);
         right: var(--space-sm);
-        width: var(--control-height);
-        height: var(--control-height);
+        width: 38px;
+        height: 38px;
     }
 
     .recipe-gallery .rg-pause .rg-icon-play {
@@ -288,6 +288,19 @@
 
         .recipe-gallery .rg-next {
             right: var(--space-sm);
+        }
+    }
+
+    /* Preserve accessible touch targets without increasing
+       the visible diameter of the slideshow controls. */
+
+    @@media (pointer: coarse) {
+        .recipe-gallery .rg-arrow::before,
+        .recipe-gallery .rg-pause::before {
+            content: "";
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
         }
     }
 

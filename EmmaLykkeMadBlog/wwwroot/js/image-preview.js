@@ -509,7 +509,7 @@
             "[data-gallery-status]"
         );
 
-        const transitionDuration = 250;
+        const transitionDuration = 500;
         const autoplayInterval = 3500;
 
         const listeners = new AbortController();
