@@ -1,0 +1,106 @@
+<div class="rr-platform-icon"
+     aria-hidden="true">
+
+    @switch (Platform)
+    {
+        case "tiktok":
+            <svg viewBox="0 0 48 48"
+                 width="32" height="32">
+                <path fill="#25F4EE"
+                      transform="translate(-2 1)"
+                      d="M27 5h7c1 6 4 9 10 10v7c-5 0-8-2-10-4v17a13 13 0 1 1-13-13v7a6 6 0 1 0 6 6z" />
+                <path fill="#FE2C55"
+                      transform="translate(2 2)"
+                      d="M27 5h7c1 6 4 9 10 10v7c-5 0-8-2-10-4v17a13 13 0 1 1-13-13v7a6 6 0 1 0 6 6z" />
+                <path fill="#151515"
+                      d="M27 5h7c1 6 4 9 10 10v7c-5 0-8-2-10-4v17a13 13 0 1 1-13-13v7a6 6 0 1 0 6 6z" />
+            </svg>
+            break;
+
+        case "youtube":
+            <svg viewBox="0 0 48 48"
+                 width="35" height="35">
+                <rect x="2" y="9"
+                      width="44" height="30"
+                      rx="8"
+                      fill="#FF0033" />
+                <path d="M19 16 32 24 19 32Z"
+                      fill="#FFFFFF" />
+            </svg>
+            break;
+
+        case "instagram":
+            <svg viewBox="0 0 48 48"
+                 width="32" height="32">
+                <rect x="5" y="5"
+                      width="38" height="38"
+                      rx="11"
+                      fill="none"
+                      stroke="#C13584"
+                      stroke-width="4" />
+                <circle cx="24" cy="24" r="9"
+                        fill="none"
+                        stroke="#C13584"
+                        stroke-width="4" />
+                <circle cx="35" cy="13" r="2.8"
+                        fill="#C13584" />
+            </svg>
+            break;
+
+        case "facebook":
+            <svg viewBox="0 0 48 48"
+                 width="32" height="32">
+                <circle cx="24" cy="24" r="23"
+                        fill="#1877F2" />
+                <path fill="#FFFFFF"
+                      d="M28 47V29h6l1-7h-7v-4c0-2 1-4 4-4h4V8c-2-1-4-1-6-1-6 0-10 4-10 11v4h-6v7h6v18z" />
+            </svg>
+            break;
+
+        case "pinterest":
+            <svg viewBox="0 0 48 48"
+                 width="32" height="32">
+                <circle cx="24" cy="24" r="23"
+                        fill="#E60023" />
+                <path fill="#FFFFFF"
+                      d="M24 7c-10 0-17 7-17 15 0 6 3 10 7 11 1 0 2-1 2-2l1-3c0-1-1-1-2-3-1-1-1-3-1-5 0-6 4-10 10-10 6 0 9 4 9 9 0 7-3 12-7 12-2 0-4-2-3-5l2-8c1-3-1-5-3-5-3 0-5 3-5 7 0 2 1 4 1 4l-4 17v5l5-4 4-13c1 2 4 3 6 3 8 0 13-7 13-15C42 11 34 7 24 7z" />
+            </svg>
+            break;
+
+        default:
+            <svg viewBox="0 0 24 24"
+                 width="27" height="27"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.5"
+                 stroke-linecap="round">
+                <circle cx="12" cy="12" r="9" />
+                <ellipse cx="12" cy="12"
+                         rx="4" ry="9" />
+                <path d="M3 12h18M5 7h14M5 17h14" />
+            </svg>
+            break;
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public string Platform { get; set; } = "website";
+}
+
+<style>
+    .rr-platform-icon {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100%;
+        color: var(--color-muted);
+        background: #f7f6f4;
+    }
+
+    .rr-platform-icon svg {
+        display: block;
+        flex-shrink: 0;
+    }
+</style>

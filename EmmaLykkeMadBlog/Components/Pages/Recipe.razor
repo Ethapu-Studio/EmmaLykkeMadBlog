@@ -65,6 +65,7 @@
 
         @* ---------- INGREDIENTS + STEPS ---------- *@
         <div class="rp-body">
+            <div class="rp-left-column">
             <section class="rp-ingredients" aria-labelledby="ingredients-title">
                 <h2 id="ingredients-title">Ingredienser</h2>
 
@@ -85,6 +86,9 @@
                     </ul>
                 }
             </section>
+
+            <RecipeReferences References="recipe.References" />
+            </div>
 
             <section class="rp-steps" aria-labelledby="steps-title">
                 <h2 id="steps-title">Fremgangsmåde</h2>
@@ -386,6 +390,7 @@ else if (unavailable)
     /* ---------- Responsive ---------- */
     .recipe-page .rp-copy,
     .recipe-page .rp-media,
+    .recipe-page .rp-left-column,
     .recipe-page .rp-ingredients,
     .recipe-page .rp-steps,
     .recipe-page .rp-name,
