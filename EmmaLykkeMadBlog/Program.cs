@@ -79,6 +79,21 @@ builder.Services.AddHttpClient<IBlogApiClient, BlogApiClient>(client =>
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
+builder.Services.AddHttpClient<
+    EmmaLykkeMadBlog.Services.Interfaces.ISitemapApiClient,
+    EmmaLykkeMadBlog.Services.SitemapApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize =
+        EmmaLykkeMadBlog.Utility.Models.SitemapRules.MaxApiResponseBytes;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+});
+
 
 // Admin calls: same safety settings as the recipe client. The token is attached per request, not here.
 builder.Services.AddHttpClient<IAdminRecipeApiClient, AdminRecipeApiClient>(client =>
@@ -248,6 +263,7 @@ app.MapWebsitePaletteEndpoints();
 app.MapTaxonomyEndpoints();
 app.MapRecipeReferenceEndpoints();
 app.MapBlogEndpoints();
+app.MapSitemapEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

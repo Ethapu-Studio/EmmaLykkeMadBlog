@@ -12,6 +12,15 @@ public static partial class PublicWebsiteUrls
 
     public const string Blog = Origin + "/blog";
 
+    public const string Recipes = Origin + "/opskrifter";
+
+    public const string Sitemap = Origin + "/sitemap.xml";
+
+    public static string? Recipe(string? slug) =>
+        IsValidSlug(slug)
+            ? Origin + "/opskrift/" + Uri.EscapeDataString(slug!)
+            : null;
+
     [GeneratedRegex(
         @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z",
         RegexOptions.CultureInvariant)]

@@ -5,6 +5,7 @@
 @using EmmaLykkeMadBlog.Services
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Http
 @inject IBlogApiClient BlogApi
 @inject IHttpContextAccessor HttpContextAccessor
@@ -87,6 +88,10 @@
                           content="@imageAlt" />
                 }
             }
+        }
+        @if (StructuredData is { } structuredData)
+        {
+            <script type="application/ld+json">@((MarkupString)structuredData)</script>
         }
     }
     else if (IsMissing)
@@ -283,6 +288,7 @@
     private BlogArticleDetailResponse? Detail;
     private BlogArticleMetadata? Metadata;
     private BlogArticleSocialMetadata? SocialMetadata;
+    private string? StructuredData;
 
     private bool IsMissing;
     private bool LoadFailed;
@@ -301,6 +307,7 @@
         Detail = null;
         Metadata = null;
         SocialMetadata = null;
+        StructuredData = null;
         IsMissing = false;
         LoadFailed = false;
 
@@ -363,6 +370,10 @@
         Detail = result.Value;
         Metadata = BlogArticleMetadata.From(result.Value);
         SocialMetadata = BlogArticleSocialMetadata.From(result.Value);
+        StructuredData = BlogArticleStructuredData.Create(
+            result.Value,
+            Metadata,
+            SocialMetadata);
     }
 
     private static void SetStatus(

@@ -158,6 +158,7 @@ builder.Services.AddScoped<IAdminTaxonomyRepository, AdminTaxonomyRepository>();
 builder.Services.AddScoped<IAdminTaxonomyService, AdminTaxonomyService>();
 
 builder.Services.AddScoped<IBlogRepository, BlogRepository>();
+builder.Services.AddScoped<EmmaLykkeMadBlog.Repositories.Interfaces.ISitemapRepository, EmmaLykkeMadBlog.Repositories.SitemapRepository>();
 builder.Services.AddScoped<IBlogService, BlogService>();
 builder.Services.AddScoped<IAdminBlogService, AdminBlogService>();
 builder.Services.AddScoped<IBlogPublicationMediaService, BlogPublicationMediaService>();
