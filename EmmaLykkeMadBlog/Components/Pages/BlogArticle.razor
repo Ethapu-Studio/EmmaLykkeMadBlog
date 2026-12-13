@@ -16,7 +16,7 @@
         <meta name="description"
               content="@metadata.Article.ShortDescription" />
     }
-    else
+    else if (IsMissing)
     {
         <meta name="robots"
               content="noindex, nofollow" />
@@ -232,7 +232,7 @@
         if (http is not null &&
             !http.Response.HasStarted)
         {
-            // Publication-aware caching is introduced separately.
+            // Published content and administrator controls must not be cached as HTML.
             http.Response.Headers["Cache-Control"] =
                 "no-store, max-age=0";
         }
@@ -301,8 +301,14 @@
         http.Response.Headers["Cache-Control"] =
             "no-store, max-age=0";
 
-        http.Response.Headers["X-Robots-Tag"] =
-            "noindex, nofollow";
+        if (status == StatusCodes.Status404NotFound)
+        {
+            http.Response.Headers["X-Robots-Tag"] =
+                "noindex, nofollow";
+        }
+
+        // A temporary 503 response should not instruct
+        // search engines to permanently exclude the article.
     }
 
     private static string EditArticleUrl(int articleId) =>

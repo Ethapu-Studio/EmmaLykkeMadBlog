@@ -58,7 +58,7 @@ public sealed class BlogController(
         Categories(CancellationToken ct) =>
         Ok(await blog.GetCategoriesAsync(ct));
 
-    [HttpGet("{slug}")]
+    [HttpGet("articles/{slug}")]
     public async Task<ActionResult<BlogArticleDetailResponse>>
         Detail(
             string slug,

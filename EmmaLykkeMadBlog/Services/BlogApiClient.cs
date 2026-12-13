@@ -76,7 +76,7 @@ public sealed class BlogApiClient(
 
         return GetAsync<BlogArticleDetailResponse>(
             "blog.detail",
-            "api/blog/" + Uri.EscapeDataString(slug),
+            "api/blog/articles/" + Uri.EscapeDataString(slug),
             ct);
     }
 

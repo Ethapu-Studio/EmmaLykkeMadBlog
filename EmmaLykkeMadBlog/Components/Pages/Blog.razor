@@ -4,14 +4,23 @@
 @using EmmaLykkeMadBlog.Components.Shared
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Http
 @inject IBlogApiClient BlogApi
 @inject IHttpContextAccessor HttpContextAccessor
 
-<PageTitle>Blog – Emma Lykke</PageTitle>
+<PageTitle>@DocumentTitle</PageTitle>
 
 <HeadContent>
-    <meta name="description"
-          content="Læs blogindlæg og faglige guides om mad, kost og ernæring fra Emma Lykke, autoriseret klinisk diætist." />
+    @if (LoadError is null)
+    {
+        <meta name="description"
+              content="Læs blogindlæg og faglige guides om mad, kost og ernæring fra Emma Lykke, autoriseret klinisk diætist." />
+    }
+    else if (ErrorStatus == StatusCodes.Status400BadRequest)
+    {
+        <meta name="robots"
+              content="noindex, nofollow" />
+    }
 </HeadContent>
 
 <div class="blog-overview page-shell">
@@ -226,6 +235,14 @@
     private string? ActiveCategory;
     private string? ActiveSearch;
     private string? LoadError;
+    private int? ErrorStatus;
+
+    private string DocumentTitle =>
+        ErrorStatus == StatusCodes.Status400BadRequest
+            ? "Ugyldig blogsøgning – Emma Lykke"
+            : ErrorStatus == StatusCodes.Status503ServiceUnavailable
+                ? "Blog ikke tilgængelig – Emma Lykke"
+                : "Blog – Emma Lykke";
 
     private bool HasFilters =>
         !string.IsNullOrEmpty(ActiveCategory) ||
@@ -261,13 +278,14 @@
             !http.Response.HasStarted)
         {
             // The page can contain administrator-only controls.
-            // Publication-aware caching is addressed in Stage 8.9.
+            // Do not cache HTML containing administrator controls or publication-sensitive content.
             http.Response.Headers["Cache-Control"] =
                 "no-store, max-age=0";
         }
 
         Listing = null;
         LoadError = null;
+        ErrorStatus = null;
 
         ActiveCategory = null;
         ActiveSearch = null;
@@ -279,6 +297,10 @@
         {
             LoadError =
                 "Søgningen indeholder ugyldige oplysninger.";
+
+            SetErrorStatus(
+                http,
+                StatusCodes.Status400BadRequest);
 
             return;
         }
@@ -299,6 +321,11 @@
                 page > MaxPage)
             {
                 LoadError = "Det valgte sidenummer er ugyldigt.";
+
+                SetErrorStatus(
+                    http,
+                    StatusCodes.Status400BadRequest);
+
                 return;
             }
         }
@@ -320,10 +347,38 @@
                 "Blogindlæggene kan ikke hentes lige nu. " +
                 "Prøv igen om lidt.";
 
+            SetErrorStatus(
+                http,
+                StatusCodes.Status503ServiceUnavailable);
+
             return;
         }
 
         Listing = result.Value;
+    }
+
+    private void SetErrorStatus(
+        HttpContext? http,
+        int statusCode)
+    {
+        ErrorStatus = statusCode;
+
+        if (http is null || http.Response.HasStarted)
+            return;
+
+        http.Response.StatusCode = statusCode;
+
+        http.Response.Headers["Cache-Control"] =
+            "no-store, max-age=0";
+
+        if (statusCode == StatusCodes.Status400BadRequest)
+        {
+            http.Response.Headers["X-Robots-Tag"] =
+                "noindex, nofollow";
+        }
+
+        // A temporary backend failure must remain
+        // distinguishable from permanently missing content.
     }
 
     private static bool ValidFilter(

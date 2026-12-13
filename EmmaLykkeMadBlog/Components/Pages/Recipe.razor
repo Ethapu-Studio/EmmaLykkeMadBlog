@@ -143,6 +143,16 @@ else if (unavailable)
 
     protected override async Task OnParametersSetAsync()
     {
+        // Recipe content can remain cached on the backend,
+        // but the rendered page contains live references
+        // and may contain administrator-only controls.
+        if (HttpContext is not null &&
+            !HttpContext.Response.HasStarted)
+        {
+            HttpContext.Response.Headers["Cache-Control"] =
+                "no-store, max-age=0";
+        }
+
         var result = await RecipeApi.GetRecipeAsync(Slug, CancellationToken.None);
 
         recipe = null;
