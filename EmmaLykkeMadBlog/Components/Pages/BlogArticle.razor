@@ -103,38 +103,6 @@
 
 <div class="blog-detail page-shell">
 
-    <nav class="blog-breadcrumb"
-         aria-label="Brødkrummesti">
-
-        <ol>
-            <li>
-                <a href="/">Forside</a>
-            </li>
-
-            <li>
-                <a href="/blog">Blog</a>
-            </li>
-
-            @if (Detail?.Article is { } current)
-            {
-                @if (!string.IsNullOrWhiteSpace(
-                        current.CategorySlug) &&
-                     !string.IsNullOrWhiteSpace(
-                        current.CategoryName))
-                {
-                    <li>
-                        <a href="@CategoryUrl(current.CategorySlug)">
-                            @current.CategoryName
-                        </a>
-                    </li>
-                }
-
-                <li aria-current="page">
-                    @current.Title
-                </li>
-            }
-        </ol>
-    </nav>
 
     @if (Detail is { } detail)
     {
@@ -406,9 +374,6 @@
         articleId.ToString(CultureInfo.InvariantCulture) +
         "/rediger";
 
-    private static string CategoryUrl(string slug) =>
-        "/blog?kategori=" +
-        Uri.EscapeDataString(slug);
 
     private static string DateAttribute(DateTime date) =>
         date.ToString(
@@ -427,40 +392,7 @@
         overflow-wrap: anywhere;
     }
 
-    .blog-breadcrumb {
-        max-width: 60rem;
-        margin: 0 auto clamp(1.5rem, 4vw, 3rem);
-        font-size: .85rem;
-    }
 
-    .blog-breadcrumb ol {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: .35rem .65rem;
-        padding: 0;
-        margin: 0;
-        list-style: none;
-    }
-
-    .blog-breadcrumb li {
-        min-width: 0;
-    }
-
-    .blog-breadcrumb li + li::before {
-        content: "/";
-        display: inline-block;
-        margin-right: .65rem;
-        opacity: .6;
-    }
-
-    .blog-breadcrumb a {
-        color: var(--color-primary);
-    }
-
-    .blog-breadcrumb [aria-current="page"] {
-        font-weight: 500;
-    }
 
     .blog-article {
         width: 100%;
@@ -583,9 +515,6 @@
             justify-content: flex-start;
         }
 
-        .blog-breadcrumb {
-            font-size: .8rem;
-        }
 
         .blog-article-header h1 {
             line-height: 1.2;
