@@ -5827,6 +5827,10 @@
         refreshVisiblePreview
     );
 
+    // Collapse state is kept in the browser only. It is keyed by
+    // the block object and is never part of the saved content.
+    const collapsedBlocks = new WeakSet();
+
     function createBlockRow(container, block, index) {
         const state = stateFor(container);
 
@@ -5928,7 +5932,22 @@
             state.blocks.length >=
                 builderLimits(container).blocks;
 
+        const toggle = makeElement(
+            "button",
+            "be-block-button"
+        );
+
+        toggle.classList.add("be-block-toggle");
+        toggle.type = "button";
+        toggle.dataset.beToggleBlock = String(index);
+
+        toggle.dataset.beBlockName =
+            blockTypes[block.type].toLowerCase();
+
+        toggle.disabled = state.busy;
+
         actions.append(
+            toggle,
             up,
             down,
             copy,
@@ -6023,7 +6042,65 @@
             );
         }
 
+        // Everything after the header becomes the collapsible body.
+        // It stays in the DOM when collapsed so no content is lost.
+        const body = makeElement(
+            "div",
+            "be-block-body"
+        );
+
+        while (header.nextSibling) {
+            body.appendChild(header.nextSibling);
+        }
+
+        section.appendChild(body);
+
+        applyBlockCollapse(
+            section,
+            collapsedBlocks.has(block)
+        );
+
         return section;
+    }
+
+    function applyBlockCollapse(section, collapsed) {
+        const toggle = section.querySelector(
+            "[data-be-toggle-block]"
+        );
+
+        const body = section.querySelector(
+            ":scope > .be-block-body"
+        );
+
+        section.classList.toggle(
+            "be-block-collapsed",
+            collapsed
+        );
+
+        if (body)
+            body.hidden = collapsed;
+
+        if (!toggle)
+            return;
+
+        const name =
+            toggle.dataset.beBlockName || "indhold";
+
+        const text = collapsed
+            ? `Fold ${name} ud`
+            : `Fold ${name} sammen`;
+
+        toggle.textContent = collapsed
+            ? "\u25B8"
+            : "\u25BE";
+
+        toggle.setAttribute("aria-label", text);
+        toggle.title = text;
+
+        toggle.setAttribute(
+            "aria-expanded",
+            String(!collapsed)
+        );
     }
 
     function createInsertion(container, index) {
@@ -6037,6 +6114,11 @@
 
         insertion.dataset.beDropGap =
             String(index);
+
+        // Between blocks this element is only an invisible
+        // drop target. The add control exists only at the end.
+        if (index < state.blocks.length)
+            return insertion;
 
         const add = makeElement(
             "button",
@@ -6334,7 +6416,8 @@
             "[data-be-add-at], " +
             "[data-be-insert-type], " +
             "[data-be-remove-block], " +
-            "[data-be-block-action]"
+            "[data-be-block-action], " +
+            "[data-be-toggle-block]"
         );
 
         if (!action)
@@ -6347,6 +6430,33 @@
         if (state.busy ||
             !initializeBlockEditor(container))
             return;
+
+        if (action.hasAttribute("data-be-toggle-block")) {
+            const index = Number(
+                action.dataset.beToggleBlock
+            );
+
+            const block = state.blocks[index];
+
+            const section = action.closest(
+                "[data-be-block-index]"
+            );
+
+            if (!block || !section)
+                return;
+
+            const collapse =
+                !collapsedBlocks.has(block);
+
+            if (collapse)
+                collapsedBlocks.add(block);
+            else
+                collapsedBlocks.delete(block);
+
+            applyBlockCollapse(section, collapse);
+
+            return;
+        }
 
         if (action.hasAttribute("data-be-block-action")) {
             const index = Number(
@@ -6482,10 +6592,28 @@
 
             renderBlocks(container);
 
-            find(
-                container,
-                `[data-be-add-at="${index}"]`
-            )?.focus();
+            if (state.blocks.length === 0) {
+                find(
+                    container,
+                    `[data-be-add-at="0"]`
+                )?.focus();
+            } else {
+                const target = Math.min(
+                    index,
+                    state.blocks.length - 1
+                );
+
+                if (collapsedBlocks.has(
+                    state.blocks[target]
+                )) {
+                    find(
+                        container,
+                        `[data-be-toggle-block="${target}"]`
+                    )?.focus();
+                } else {
+                    focusBlock(container, target);
+                }
+            }
         }
     }
 
