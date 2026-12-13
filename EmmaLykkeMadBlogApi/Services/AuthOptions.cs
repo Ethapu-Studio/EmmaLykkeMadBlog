@@ -1,3 +1,5 @@
+using EmmaLykkeMadBlog.Utility.Models;
+
 namespace EmmaLykkeMadBlog.Services;
 
 public class AuthOptions
@@ -5,7 +7,7 @@ public class AuthOptions
     public const string SectionName = "Auth";
 
     // Where the links in emails point (the Blazor frontend, not the API).
-    public string FrontendBaseUrl { get; set; } = "https://emmalykke.dk";
+    public string FrontendBaseUrl { get; set; } = PublicWebsiteUrls.Origin;
 
     // Optional security notification after successful
     // administrator login. Disabled by default.

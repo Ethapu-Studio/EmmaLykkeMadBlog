@@ -133,7 +133,7 @@ builder.Services.AddOptions<AuthOptions>()
     .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
     .Validate(
         options => options.HasValidFrontendBaseUrl(),
-        "Auth:FrontendBaseUrl must be https://emmalykke.dk")
+        ("Auth:FrontendBaseUrl must be " + EmmaLykkeMadBlog.Utility.Models.PublicWebsiteUrls.Origin))
     .ValidateOnStart();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IWebsiteSettingsRepository, WebsiteSettingsRepository>();

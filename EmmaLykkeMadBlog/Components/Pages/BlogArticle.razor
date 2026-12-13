@@ -2,6 +2,7 @@
 @using System.Globalization
 @using EmmaLykkeMadBlog.DTOs
 @using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.Services
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
 @using Microsoft.AspNetCore.Http
@@ -11,10 +12,82 @@
 <PageTitle>@DocumentTitle</PageTitle>
 
 <HeadContent>
-    @if (Detail is { } metadata)
+    @if (Metadata is { } metadata)
     {
-        <meta name="description"
-              content="@metadata.Article.ShortDescription" />
+        @if (!string.IsNullOrWhiteSpace(metadata.Description))
+        {
+            <meta name="description"
+                  content="@metadata.Description" />
+        }
+
+        @if (SocialMetadata is { } social)
+        {
+            <link rel="canonical"
+                  href="@social.CanonicalUrl" />
+
+            <meta property="og:type"
+                  content="article" />
+
+            <meta property="og:locale"
+                  content="da_DK" />
+
+            <meta property="og:site_name"
+                  content="Emma Lykke" />
+
+            <meta property="og:url"
+                  content="@social.CanonicalUrl" />
+
+            <meta property="og:title"
+                  content="@metadata.Title" />
+
+            <meta name="twitter:title"
+                  content="@metadata.Title" />
+
+            <meta name="twitter:card"
+                  content="@(social.ImageUrl is null ? "summary" : "summary_large_image")" />
+
+            @if (!string.IsNullOrWhiteSpace(metadata.Description))
+            {
+                <meta property="og:description"
+                      content="@metadata.Description" />
+
+                <meta name="twitter:description"
+                      content="@metadata.Description" />
+            }
+
+            <meta property="article:published_time"
+                  content="@social.PublishedTime" />
+
+            <meta property="article:modified_time"
+                  content="@social.ModifiedTime" />
+
+            @if (social.ImageUrl is { } imageUrl)
+            {
+                <meta property="og:image"
+                      content="@imageUrl" />
+
+                <meta property="og:image:type"
+                      content="image/webp" />
+
+                <meta property="og:image:width"
+                      content="@social.ImageWidth" />
+
+                <meta property="og:image:height"
+                      content="@social.ImageHeight" />
+
+                <meta name="twitter:image"
+                      content="@imageUrl" />
+
+                @if (social.ImageAlt is { } imageAlt)
+                {
+                    <meta property="og:image:alt"
+                          content="@imageAlt" />
+
+                    <meta name="twitter:image:alt"
+                          content="@imageAlt" />
+                }
+            }
+        }
     }
     else if (IsMissing)
     {
@@ -208,13 +281,15 @@
     public string Slug { get; set; } = "";
 
     private BlogArticleDetailResponse? Detail;
+    private BlogArticleMetadata? Metadata;
+    private BlogArticleSocialMetadata? SocialMetadata;
 
     private bool IsMissing;
     private bool LoadFailed;
 
     private string DocumentTitle =>
-        Detail is { } detail
-            ? detail.Article.Title + " – Emma Lykke"
+        Metadata is { } metadata
+            ? metadata.DocumentTitle
             : IsMissing
                 ? "Blogindlæg ikke fundet – Emma Lykke"
                 : LoadFailed
@@ -224,6 +299,8 @@
     protected override async Task OnParametersSetAsync()
     {
         Detail = null;
+        Metadata = null;
+        SocialMetadata = null;
         IsMissing = false;
         LoadFailed = false;
 
@@ -284,6 +361,8 @@
         }
 
         Detail = result.Value;
+        Metadata = BlogArticleMetadata.From(result.Value);
+        SocialMetadata = BlogArticleSocialMetadata.From(result.Value);
     }
 
     private static void SetStatus(

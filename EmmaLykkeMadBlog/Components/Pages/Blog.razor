@@ -11,10 +11,70 @@
 <PageTitle>@DocumentTitle</PageTitle>
 
 <HeadContent>
-    @if (LoadError is null)
+    @if (LoadError is null && Listing is { } listing)
     {
         <meta name="description"
               content="Læs blogindlæg og faglige guides om mad, kost og ernæring fra Emma Lykke, autoriseret klinisk diætist." />
+
+        @if (!string.IsNullOrEmpty(ActiveSearch))
+        {
+            <meta name="robots"
+                  content="noindex, follow" />
+        }
+        else if (!string.IsNullOrEmpty(ActiveCategory) &&
+                 !listing.Categories.Any(category =>
+                     string.Equals(
+                         category.Slug,
+                         ActiveCategory,
+                         StringComparison.OrdinalIgnoreCase)))
+        {
+            <meta name="robots"
+                  content="noindex, follow" />
+        }
+        else if (listing.Page > 1 &&
+                 listing.Page > listing.TotalPages)
+        {
+            <meta name="robots"
+                  content="noindex, follow" />
+        }
+        else
+        {
+            var categorySlug = listing.Categories
+                .FirstOrDefault(category =>
+                    string.Equals(
+                        category.Slug,
+                        ActiveCategory,
+                        StringComparison.OrdinalIgnoreCase))
+                ?.Slug;
+
+            var canonical = PublicWebsiteUrls.BlogListing(
+                categorySlug,
+                listing.Page);
+
+            <link rel="canonical"
+                  href="@canonical" />
+
+            <meta property="og:type"
+                  content="website" />
+
+            <meta property="og:locale"
+                  content="da_DK" />
+
+            <meta property="og:site_name"
+                  content="Emma Lykke" />
+
+            <meta property="og:url"
+                  content="@canonical" />
+
+            <meta property="og:title"
+                  content="@DocumentTitle" />
+
+            <meta property="og:description"
+                  content="Læs blogindlæg og faglige guides om mad, kost og ernæring fra Emma Lykke, autoriseret klinisk diætist." />
+
+            <meta name="twitter:card"
+                  content="summary" />
+        }
     }
     else if (ErrorStatus == StatusCodes.Status400BadRequest)
     {

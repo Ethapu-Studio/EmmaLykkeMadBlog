@@ -1,0 +1,65 @@
+using System.Text.RegularExpressions;
+
+namespace EmmaLykkeMadBlog.Utility.Models;
+
+/// <summary>
+/// Authoritative production website addresses.
+/// Never derives public URLs from incoming HTTP headers.
+/// </summary>
+public static partial class PublicWebsiteUrls
+{
+    public const string Origin = "https://emmalykke.dk";
+
+    public const string Blog = Origin + "/blog";
+
+    [GeneratedRegex(
+        @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex SlugPattern();
+
+    public static bool IsValidSlug(string? slug) =>
+        !string.IsNullOrEmpty(slug) &&
+        slug.Length <= BlogRules.MaxTitleLength &&
+        SlugPattern().IsMatch(slug);
+
+    public static string? Article(string? slug) =>
+        IsValidSlug(slug)
+            ? Blog + "/" + Uri.EscapeDataString(slug!)
+            : null;
+
+    public static string? PublishedBlogImage(string? imagePath)
+    {
+        var relative = BlogMediaUrls.Main(imagePath);
+
+        return relative is null
+            ? null
+            : Origin + relative;
+    }
+
+    public static string BlogListing(
+        string? category,
+        int page)
+    {
+        if (page < 1)
+            throw new ArgumentOutOfRangeException(nameof(page));
+
+        var parameters = new List<string>(2);
+
+        if (IsValidSlug(category))
+        {
+            parameters.Add(
+                "kategori=" + Uri.EscapeDataString(category!));
+        }
+
+        if (page > 1)
+        {
+            parameters.Add(
+                "side=" + page.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return parameters.Count == 0
+            ? Blog
+            : Blog + "?" + string.Join("&", parameters);
+    }
+}
