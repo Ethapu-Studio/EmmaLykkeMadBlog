@@ -908,6 +908,14 @@
             return;
         }
 
+        // Close the persistent native modal before navigating to an editor.
+        const editLink = event.target.closest("a.dm-edit[href]");
+
+        if (editLink) {
+            closeDialog(dialog);
+            return;
+        }
+
         const deleteButton = event.target.closest(
             "[data-dm-delete]"
         );
