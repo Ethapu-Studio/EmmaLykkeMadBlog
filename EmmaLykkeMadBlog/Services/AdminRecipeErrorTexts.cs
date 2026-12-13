@@ -7,6 +7,7 @@ public static class AdminRecipeErrorTexts
     {
         if (field == "Ingredients" && code == "required") return "Tilføj mindst én ingrediens.";
         if (field == "Steps" && code == "required") return "Tilføj mindst ét trin.";
+        if (field == "Tips" && code == "too_many") return "Der er for mange tips.";
         if (code == "too_many") return field == "Steps" ? "Der er for mange trin." : "Der er for mange ingredienser.";
         if (field == "CategorySlug") return "Vælg en kategori.";
         if (field.EndsWith(".Amount") && code == "required") return "Angiv en mængde til enheden.";

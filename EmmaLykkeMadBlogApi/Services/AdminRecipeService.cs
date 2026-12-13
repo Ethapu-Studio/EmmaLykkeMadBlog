@@ -20,6 +20,8 @@ public class AdminRecipeService(
 {
     private const int MaxIngredients = 60;
     private const int MaxSteps = 40;
+    private const int MaxTips = 20;
+    private const int MaxTipLength = 500;
     private const int MaxTags = 100;
     private const int MaxSlugLength = 100;
     private static readonly string[] ReservedSlugs = ["home"];
@@ -139,6 +141,20 @@ public class AdminRecipeService(
 
         if (stepCount == 0) AddError(errors, "Steps", "required");
         if (stepCount > MaxSteps) AddError(errors, "Steps", "too_many");
+
+        // Tips are optional. Empty rows are ignored and row numbers keep their place.
+        var tips = r.Tips ?? new List<string>();
+        var tipCount = 0;
+
+        for (var i = 0; i < tips.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(tips[i])) continue;
+
+            tipCount++;
+            CheckText(errors, $"Tips[{i}]", tips[i], MaxTipLength, required: true);
+        }
+
+        if (tipCount > MaxTips) AddError(errors, "Tips", "too_many");
 
         return errors;
     }
@@ -260,6 +276,15 @@ public class AdminRecipeService(
 
         // The published date is set the first time the recipe goes live and kept after that.
         if (r.IsPublished && recipe.PublishedAt is null) recipe.PublishedAt = now;
+
+        // Tips are replaced as a whole.
+        var tips = (r.Tips ?? new List<string>()).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        recipe.Tips.Clear();
+        recipe.Tips.AddRange(tips.Select((text, index) => new RecipeTip
+        {
+            SortOrder = index,
+            Text = text.Trim()
+        }));
 
         // Ingredients and steps are replaced as a whole.
         recipe.Ingredients.Clear();
@@ -787,7 +812,8 @@ public class AdminRecipeService(
                 Note = i.Note,
                 GroupName = i.GroupName
             }).ToList(),
-        Steps = r.Steps.OrderBy(s => s.StepNumber).Select(s => s.Instruction).ToList()
+        Steps = r.Steps.OrderBy(s => s.StepNumber).Select(s => s.Instruction).ToList(),
+        Tips = r.Tips.OrderBy(t => t.SortOrder).Select(t => t.Text).ToList()
     })
     {
         GalleryVersion = RecipeGalleryResult.Snapshot(r).Version,

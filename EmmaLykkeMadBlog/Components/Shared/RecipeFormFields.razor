@@ -112,7 +112,7 @@
         @Error("Image")
     </section>
 
-    <RecipeRowsEditor Ingredients="Form.Ingredients" Steps="Form.Steps" Errors="RowErrors()" />
+    <RecipeRowsEditor Ingredients="Form.Ingredients" Steps="Form.Steps" Tips="Form.Tips" Errors="RowErrors()" />
 
     <RecipeReferenceEditor Form="Form"
                            Errors="Errors"
@@ -193,7 +193,7 @@
 
     // The messages for the ingredient and step rows, handed to the interactive part.
     private Dictionary<string, string> RowErrors() => Errors
-        .Where(e => e.Value.Length > 0 && (e.Key.StartsWith("Ingredients") || e.Key.StartsWith("Steps")))
+        .Where(e => e.Value.Length > 0 && (e.Key.StartsWith("Ingredients") || e.Key.StartsWith("Steps") || e.Key.StartsWith("Tips")))
         .ToDictionary(e => e.Key, e => AdminRecipeErrorTexts.Danish(e.Key, e.Value[0]));
 
     // The nutrition section stays closed unless it holds a value or an error.

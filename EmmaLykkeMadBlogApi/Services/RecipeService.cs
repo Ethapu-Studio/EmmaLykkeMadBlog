@@ -149,6 +149,11 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
                 rt.Tag.Slug))
             .ToList(),
 
+        Tips = r.Tips
+            .OrderBy(t => t.SortOrder)
+            .Select(t => t.Text)
+            .ToList(),
+
         Images = r.Images
             .OrderBy(i => i.SortOrder)
             .ThenBy(i => i.Id)

@@ -37,4 +37,7 @@ public class AdminRecipeSaveRequest
 
     public List<AdminRecipeIngredientRequest> Ingredients { get; set; } = new();
     public List<string> Steps { get; set; } = new();
+
+    // Practical tips, one per row. Empty rows are ignored. Replaced as a whole when saving.
+    public List<string> Tips { get; set; } = new();
 }

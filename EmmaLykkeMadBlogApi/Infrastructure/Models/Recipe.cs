@@ -122,6 +122,9 @@ namespace EmmaLykkeMadBlog.Infrastructure.Models
         public List<RecipeImage> Images { get; set; } = new();
         public List<RecipeIngredient> Ingredients { get; set; } = new();
         public List<RecipeStep> Steps { get; set; } = new();
+
+        // Practical tips for the "Tips og Tricks" section.
+        public List<RecipeTip> Tips { get; set; } = new();
         public List<RecipeTag> RecipeTags { get; set; } = new();
 
         // References deliberately selected for this recipe.

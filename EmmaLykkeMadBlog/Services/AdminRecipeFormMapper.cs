@@ -382,7 +382,8 @@ public static class AdminRecipeFormMapper
             Note = row.Note,
             GroupName = string.IsNullOrWhiteSpace(row.Group) ? null : row.Group
         }).ToList(),
-        Steps = form.Steps.Select(step => step ?? "").ToList()
+        Steps = form.Steps.Select(step => step ?? "").ToList(),
+        Tips = (form.Tips ?? new List<string>()).Select(tip => tip ?? "").ToList()
     };
 
     private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
@@ -449,7 +450,8 @@ public static class AdminRecipeFormMapper
             Note = i.Note,
             Group = i.GroupName
         }).ToList(),
-        Steps = r.Steps.ToList()
+        Steps = r.Steps.ToList(),
+        Tips = (r.Tips ?? new List<string>()).ToList()
     };
     
     private static string? Text(decimal? value) => value?.ToString("0.##", Danish);

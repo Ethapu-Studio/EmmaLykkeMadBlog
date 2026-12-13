@@ -30,6 +30,7 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
         public virtual DbSet<RecipeArticleReference> RecipeArticleReference { get; set; } = null!;
         public virtual DbSet<RecipeIngredient> RecipeIngredient { get; set; } = null!;
         public virtual DbSet<RecipeStep> RecipeStep { get; set; } = null!;
+        public virtual DbSet<RecipeTip> RecipeTip { get; set; } = null!;
         public virtual DbSet<RecipeViewDaily> RecipeViewDaily { get; set; } = null!;
         public virtual DbSet<PopularRecipe> PopularRecipe { get; set; } = null!;
         public virtual DbSet<WebsiteSettings> WebsiteSettings { get; set; } = null!;
@@ -192,6 +193,12 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
                 table.HasCheckConstraint(
                     "CK_website_settings_singleton",
                     "id = 1"));
+
+        modelBuilder.Entity<RecipeTip>()
+            .ToTable("recipe_tip", table =>
+                table.HasCheckConstraint(
+                    "CK_recipe_tip_sort_order",
+                    "sort_order >= 0 AND sort_order < 20"));
 
         modelBuilder.Entity<RecipeImage>()
             .ToTable("recipe_image", table =>

@@ -216,6 +216,7 @@ public class RecipeRepository(
             .Include(r => r.Images)
             .Include(r => r.Ingredients)
             .Include(r => r.Steps)
+            .Include(r => r.Tips)
             .Include(r => r.RecipeTags).ThenInclude(rt => rt.Tag)
             .FirstOrDefaultAsync(r => r.Slug == slug && r.IsPublished, ct);
     

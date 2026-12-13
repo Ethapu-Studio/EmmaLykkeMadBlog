@@ -42,6 +42,9 @@ public class AdminRecipeForm
     public List<AdminIngredientRow> Ingredients { get; set; } = new();
     public List<string> Steps { get; set; } = new();
 
+    // Practical tips, one per row. Optional.
+    public List<string> Tips { get; set; } = new();
+
     // The form always starts with a few empty rows to type in.
     public void EnsureRows(int minimum = 3)
     {

@@ -875,6 +875,40 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("recipe_tag");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeTip", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("tip_text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("recipe_tip", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recipe_tip_sort_order", "sort_order >= 0 AND sort_order < 20");
+                        });
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeViewDaily", b =>
                 {
                     b.Property<int>("RecipeId")
@@ -1336,6 +1370,17 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeTip", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany("Tips")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeViewDaily", b =>
                 {
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
@@ -1437,6 +1482,8 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("References");
 
                     b.Navigation("Steps");
+
+                    b.Navigation("Tips");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Tag", b =>

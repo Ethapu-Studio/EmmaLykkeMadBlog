@@ -5,8 +5,9 @@
 @* Only this part is interactive. It holds no tokens and never calls the API: the browser posts the text with the form.
    The rows do not copy what is typed, they only add a row, remove a row and show errors. *@
 
-<section class="re-block" aria-labelledby="re-ingredients-title">
-    <h2 id="re-ingredients-title">Ingredienser</h2>
+<section class="re-block">
+    <details class="re-details" open="@(IngredientsOpen())">
+        <summary>Ingredienser</summary>
 
     @if (Errors.TryGetValue("Ingredients", out var ingredientsError))
     {
@@ -67,10 +68,12 @@
             }
         </div>
     }
+</details>
 </section>
 
-<section class="re-block" aria-labelledby="re-steps-title">
-    <h2 id="re-steps-title">Fremgangsmåde</h2>
+<section class="re-block">
+    <details class="re-details" open="@(StepsOpen())">
+        <summary>Fremgangsmåde</summary>
 
     @if (Errors.TryGetValue("Steps", out var stepsError))
     {
@@ -100,19 +103,60 @@
             </li>
         }
     </ol>
+    </details>
+</section>
+
+<section class="re-block">
+    <details class="re-details" open="@(TipsOpen())">
+        <summary>Tips og Tricks (valgfrit)</summary>
+
+        @if (Errors.TryGetValue("Tips", out var tipsError))
+        {
+            <p class="re-error" role="alert">@tipsError</p>
+        }
+
+        <p class="re-hint">Et tip pr. felt. Tipsene vises som punkter på opskriften.</p>
+
+        <ul class="re-tips">
+            @for (var i = 0; i < tips.Count; i++)
+            {
+                var index = i;
+                var box = tips[i];
+
+                <li class="re-tip" @key="box">
+                    <textarea rows="2" maxlength="500" name="@($"Form.Tips[{index}]")" value="@box.Initial"
+                              placeholder="@($"Skriv tip {index + 1}")" aria-label="@($"Tip {index + 1}")"
+                              @oninput="e => TipInput(box, e)"></textarea>
+
+                    @if (box.HasContent)
+                    {
+                        <button type="button" class="re-remove" @onclick="() => RemoveTip(box)">Fjern</button>
+                    }
+
+                    @if (box.Error is not null)
+                    {
+                        <p class="re-error" role="alert">@box.Error</p>
+                    }
+                </li>
+            }
+        </ul>
+    </details>
 </section>
 
 @code {
     // The same limits as the API (AdminRecipeService). The API enforces them; these only stop the form growing.
     private const int MaxIngredients = 60;
     private const int MaxSteps = 40;
+    private const int MaxTips = 20;
 
     [Parameter, EditorRequired] public List<AdminIngredientRow> Ingredients { get; set; } = new();
     [Parameter, EditorRequired] public List<string> Steps { get; set; } = new();
+    [Parameter] public List<string> Tips { get; set; } = new();
     [Parameter] public Dictionary<string, string> Errors { get; set; } = new();
 
     private List<IngredientState> ingredients = new();
     private List<StepState> steps = new();
+    private List<StepState> tips = new();
 
     protected override void OnInitialized()
     {
@@ -131,6 +175,16 @@
                 Error = RowError($"Steps[{index}]")
             })
             .ToList();
+
+        tips = Tips
+            .Select((text, index) => new StepState(text)
+            {
+                HasContent = !string.IsNullOrWhiteSpace(text),
+                Error = RowError($"Tips[{index}]")
+            })
+            .ToList();
+
+        if (tips.Count == 0 || tips[^1].HasContent) AddTipRow();
 
         if (ingredients.Count == 0 || ingredients[^1].HasContent) AddIngredientRow();
         if (steps.Count == 0 || steps[^1].HasContent) AddStepRow();
@@ -171,6 +225,32 @@
         if (steps.Count == 0 || steps[^1].HasContent) AddStepRow();
     }
 
+    private void TipInput(StepState box, ChangeEventArgs e)
+    {
+        if (box.HasContent || string.IsNullOrEmpty(e.Value?.ToString())) return;
+
+        box.HasContent = true;
+        if (ReferenceEquals(box, tips[^1])) AddTipRow();
+    }
+
+    private void RemoveTip(StepState box)
+    {
+        tips.Remove(box);
+        if (tips.Count == 0 || tips[^1].HasContent) AddTipRow();
+    }
+
+    private void AddTipRow()
+    {
+        if (tips.Count < MaxTips) tips.Add(new StepState(""));
+    }
+
+    // A section opens by itself when it has an error, so an error is never hidden in a closed section.
+    private bool IngredientsOpen() => Errors.Keys.Any(k => k.StartsWith("Ingredients"));
+
+    private bool StepsOpen() => Errors.Keys.Any(k => k.StartsWith("Steps"));
+
+    private bool TipsOpen() => Errors.Keys.Any(k => k.StartsWith("Tips"));
+
     private void AddIngredientRow()
     {
         if (ingredients.Count < MaxIngredients) ingredients.Add(new IngredientState(new AdminIngredientRow()));
@@ -199,6 +279,53 @@
 
 <style>
     .re-block { margin-top: var(--form-section-gap); }
+
+    /* The dropdowns look like the nutrition dropdown. */
+    .re-details > summary {
+        cursor: pointer;
+        font-family: var(--font-heading);
+        font-size: 1.4rem;
+        color: var(--color-primary);
+    }
+
+    .re-details > summary:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 1px;
+    }
+
+    .re-details[open] > summary { margin-bottom: 1.25rem; }
+
+    .re-hint {
+        margin: 0 0 .75rem;
+        font-size: .85rem;
+        line-height: 1.5;
+        color: var(--color-muted);
+    }
+
+    .re-tips {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .re-tip {
+        display: grid;
+        grid-template-columns: 2.25rem minmax(0, 1fr) 4.5rem;
+        gap: .75rem;
+        align-items: start;
+        margin-bottom: .6rem;
+    }
+
+    .re-tip::before {
+        content: "*";
+        font-family: var(--font-heading);
+        font-size: 1.5rem;
+        line-height: 2.75rem;
+        text-align: center;
+        color: var(--color-primary);
+    }
+
+    .re-tip .re-error { grid-column: 2 / -1; }
 
     .re-head,
     .re-row {

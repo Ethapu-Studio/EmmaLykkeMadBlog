@@ -26,4 +26,7 @@ public record RecipeDetailResponse(
     public IReadOnlyList<RecipeTagResponse> TagItems { get; init; } = [];
 
     public IReadOnlyList<RecipeReferenceResponse> References { get; init; } = [];
+
+    // Practical tips for the "Tips og Tricks" section. Empty when the recipe has none.
+    public IReadOnlyList<string> Tips { get; init; } = [];
 }
