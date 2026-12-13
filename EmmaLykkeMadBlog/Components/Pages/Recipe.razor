@@ -117,7 +117,8 @@
 
         @if (recipe.Tips is { Count: > 0 })
         {
-            <section class="rp-tips" aria-label="Tips og tricks">
+            <section class="rp-tips" aria-labelledby="tips-title">
+                <h2 id="tips-title">Tips og tricks</h2>
                 <ul>
                     @foreach (var tip in recipe.Tips)
                     {
@@ -306,7 +307,8 @@ else if (unavailable)
     }
 
     .recipe-page .rp-body h2,
-    .recipe-page .rp-nutrition h2 {
+    .recipe-page .rp-nutrition h2,
+    .recipe-page .rp-tips h2 {
         margin: 0 0 1.5rem;
         font-size: clamp(1.5rem, 2.6vw, 2rem);
     }
