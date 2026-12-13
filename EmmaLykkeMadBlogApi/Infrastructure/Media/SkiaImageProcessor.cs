@@ -109,11 +109,11 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
 
     private const int SourceQuality = 95;
 
-    // WebP supports dimensions up to 16383 pixels.
-    private const int MaxWebpDimension = 16383;
+    private const int MaxWebpDimension =
+        ImageCropSpec.MaxWebpDimension;
 
     private const long MaxStoredSourceBytes =
-        200L * 1024 * 1024;
+        ImageCropSpec.MaxStoredSourceBytes;
 
     public async Task<SourceImageProcessResult> ProcessSourceAsync(
         byte[] bytes, CancellationToken ct)
@@ -121,7 +121,7 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         if (bytes is null || bytes.Length == 0)
             return SourceImageProcessResult.Failed("invalid_image");
 
-        if (bytes.LongLength > RecipeImageSpec.MaxUploadBytes)
+        if (bytes.LongLength > ImageCropSpec.MaxUploadBytes)
             return SourceImageProcessResult.Failed("too_large");
 
         await Gate.WaitAsync(ct);
@@ -167,7 +167,7 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
             if (rawWidth <= 0 ||
                 rawHeight <= 0 ||
                 (long)rawWidth * rawHeight >
-                    RecipeImageSpec.MaxSourcePixels)
+                    ImageCropSpec.MaxSourcePixels)
             {
                 return SourceImageProcessResult.Failed(
                     "image_too_large");
@@ -282,12 +282,36 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         }
     }
 
-    public async Task<CroppedImageProcessResult> ProcessCropAsync(
+    public Task<CroppedImageProcessResult> ProcessCropAsync(
         byte[] sourceBytes,
         ImageCrop crop,
         bool portrait,
+        CancellationToken ct) =>
+        ProcessCropAsync(
+            sourceBytes,
+            crop,
+            portrait
+                ? OwnerPortraitSpec.CropFormat
+                : RecipeImageSpec.CropFormat,
+            includeThumbnail: !portrait,
+            ct: ct);
+
+    public async Task<CroppedImageProcessResult> ProcessCropAsync(
+        byte[] sourceBytes,
+        ImageCrop crop,
+        ImageCropFormat format,
+        bool includeThumbnail,
         CancellationToken ct)
     {
+        if (!ImageCropSpec.IsSupported(format))
+        {
+            return CroppedImageProcessResult.Failed(
+                "invalid_crop");
+        }
+
+        var dimensions =
+            ImageCropSpec.GetDimensions(format);
+
         if (sourceBytes is null ||
             sourceBytes.Length == 0)
         {
@@ -313,7 +337,11 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         {
             return await Task.Run(
                 () => ProcessCrop(
-                    sourceBytes, crop, portrait, ct),
+                    sourceBytes,
+                    crop,
+                    dimensions,
+                    includeThumbnail,
+                    ct),
                 ct);
         }
         finally
@@ -325,7 +353,8 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
     private CroppedImageProcessResult ProcessCrop(
         byte[] sourceBytes,
         ImageCrop crop,
-        bool portrait,
+        ImageCropDimensions dimensions,
+        bool includeThumbnail,
         CancellationToken ct)
     {
         try
@@ -351,24 +380,16 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
             var sourceWidth = codec.Info.Width;
             var sourceHeight = codec.Info.Height;
 
-            if (sourceWidth <= 0 ||
-                sourceHeight <= 0 ||
-                sourceWidth > MaxWebpDimension ||
-                sourceHeight > MaxWebpDimension ||
-                (long)sourceWidth * sourceHeight >
-                    RecipeImageSpec.MaxSourcePixels)
+            if (!ImageCropSpec.ValidSourceDimensions(
+                sourceWidth,
+                sourceHeight))
             {
                 return CroppedImageProcessResult.Failed(
                     "image_too_large");
             }
 
-            var outputWidth = portrait
-                ? OwnerPortraitSpec.Width
-                : RecipeImageSpec.MainWidth;
-
-            var outputHeight = portrait
-                ? OwnerPortraitSpec.Height
-                : RecipeImageSpec.MainHeight;
+            var outputWidth = dimensions.Width;
+            var outputHeight = dimensions.Height;
 
             if (!crop.FitsSource(
                 sourceWidth,
@@ -486,7 +507,7 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
                     "invalid_image");
             }
 
-            if (portrait)
+            if (!includeThumbnail)
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -498,7 +519,9 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
 
             // The thumbnail uses exactly the same
             // composition as the public main image.
-            using var thumbImage = DrawThumb(mainImage);
+            using var thumbImage = DrawThumb(
+                mainImage,
+                dimensions);
 
             using var thumbData = thumbImage.Encode(
                 SKEncodedImageFormat.Webp,
@@ -629,15 +652,61 @@ public class SkiaImageProcessor(ILogger<SkiaImageProcessor> logger) : IImageProc
         return surface.Snapshot();
     }
 
-    private static SKImage DrawThumb(SKImage mainImage)
+    private static SKImage DrawThumb(SKImage mainImage) =>
+        DrawThumb(
+            mainImage,
+            ImageCropSpec.GetDimensions(
+                RecipeImageSpec.CropFormat));
+
+    private static SKImage DrawThumb(
+        SKImage mainImage,
+        ImageCropDimensions dimensions)
     {
-        using var surface = SKSurface.Create(new SKImageInfo(
-            RecipeImageSpec.ThumbWidth, RecipeImageSpec.ThumbHeight, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        // Only approved output specifications reach
+        // this method. The main and thumbnail images
+        // must always have matching aspect ratios.
+        if (mainImage.Width != dimensions.Width ||
+            mainImage.Height != dimensions.Height ||
+            dimensions.ThumbnailWidth <= 0 ||
+            dimensions.ThumbnailHeight <= 0 ||
+            (long)dimensions.Width *
+                dimensions.ThumbnailHeight !=
+            (long)dimensions.Height *
+                dimensions.ThumbnailWidth)
+        {
+            throw new InvalidOperationException(
+                "Invalid thumbnail dimensions.");
+        }
+
+        using var surface = SKSurface.Create(
+            new SKImageInfo(
+                dimensions.ThumbnailWidth,
+                dimensions.ThumbnailHeight,
+                SKColorType.Rgba8888,
+                SKAlphaType.Opaque));
+
+        if (surface is null)
+        {
+            throw new InvalidOperationException(
+                "Could not create thumbnail surface.");
+        }
+
         var canvas = surface.Canvas;
 
-        var scale = RecipeImageSpec.ThumbWidth / (float)RecipeImageSpec.MainWidth;
+        // Uniform scaling preserves the exact crop
+        // composition without distortion.
+        var scale =
+            dimensions.ThumbnailWidth /
+            (float)dimensions.Width;
+
         canvas.Scale(scale, scale);
-        canvas.DrawImage(mainImage, 0, 0, Sampling, null);
+
+        canvas.DrawImage(
+            mainImage,
+            0,
+            0,
+            Sampling,
+            null);
 
         return surface.Snapshot();
     }

@@ -2,8 +2,9 @@
 
 <dialog class="auth-dialog portrait-dialog"
         data-recipe-crop-dialog
+        data-universal-crop-dialog
         aria-label="Beskær billede"
-        data-max-pixels="@RecipeImageSpec.MaxSourcePixels">
+        data-max-pixels="@ImageCropSpec.MaxSourcePixels">
 
     <div class="auth-panel">
 
@@ -13,7 +14,7 @@
             Luk
         </button>
 
-        <p class="auth-kicker">Opskriftsbilleder</p>
+        <p class="auth-kicker" data-crop-context>Opskriftsbilleder</p>
         <h2>Beskær billede</h2>
 
         <p class="auth-msg"
@@ -24,46 +25,79 @@
 
         <div data-recipe-crop-controls hidden>
 
-            <div class="portrait-frame"
-                 style="--crop-image-ratio: 4 / 3;">
+            <fieldset class="crop-format-selector"
+                      data-crop-format-selector
+                      hidden>
 
-                <canvas width="@RecipeImageSpec.MainWidth"
-                        height="@RecipeImageSpec.MainHeight"
-                        data-recipe-crop-canvas
-                        tabindex="0"
-                        aria-label="Beskæring af billede. Brug piletasterne til at flytte billedet.">
-                </canvas>
+                <legend>Billedformat</legend>
 
-                <div class="portrait-grid"
-                     aria-hidden="true"></div>
+                <div class="crop-format-options">
 
-            </div>
+                    <button type="button"
+                            data-crop-format="1"
+                            data-width="@ImageCropSpec.LandscapeThumbnailWidth"
+                            data-height="@ImageCropSpec.LandscapeThumbnailHeight"
+                            aria-pressed="true">
 
-            <p class="auth-hint portrait-hint">
-                Træk billedet for at justere placeringen.
-            </p>
+                        <span class="crop-format-symbol"
+                              style="--format-ratio: 4 / 3;"
+                              aria-hidden="true"></span>
 
-            <div class="portrait-zoom">
+                        <span>Liggende</span>
+                        <small>4:3</small>
+                    </button>
 
-                <label>
-                    Zoom
-                </label>
+                    <button type="button"
+                            data-crop-format="2"
+                            data-width="@ImageCropSpec.WideThumbnailWidth"
+                            data-height="@ImageCropSpec.WideThumbnailHeight"
+                            aria-pressed="false">
 
-                <input type="range"
-                       min="1"
-                       max="4"
-                       step="0.01"
-                       value="1"
-                       aria-label="Zoom"
-                       data-recipe-crop-zoom />
+                        <span class="crop-format-symbol"
+                              style="--format-ratio: 16 / 9;"
+                              aria-hidden="true"></span>
 
-            </div>
+                        <span>Bred</span>
+                        <small>16:9</small>
+                    </button>
 
-            <button type="button"
-                    class="auth-link portrait-reset"
-                    data-recipe-crop-reset>
-                Nulstil beskæring
-            </button>
+                    <button type="button"
+                            data-crop-format="3"
+                            data-width="@ImageCropSpec.SquareThumbnailWidth"
+                            data-height="@ImageCropSpec.SquareThumbnailHeight"
+                            aria-pressed="false">
+
+                        <span class="crop-format-symbol"
+                              style="--format-ratio: 1 / 1;"
+                              aria-hidden="true"></span>
+
+                        <span>Kvadratisk</span>
+                        <small>1:1</small>
+                    </button>
+
+                    <button type="button"
+                            data-crop-format="4"
+                            data-width="@ImageCropSpec.PortraitThumbnailWidth"
+                            data-height="@ImageCropSpec.PortraitThumbnailHeight"
+                            aria-pressed="false">
+
+                        <span class="crop-format-symbol"
+                              style="--format-ratio: 4 / 5;"
+                              aria-hidden="true"></span>
+
+                        <span>Stående</span>
+                        <small>4:5</small>
+                    </button>
+
+                </div>
+
+            </fieldset>
+
+
+            <ImageCropControls
+                Width="@RecipeImageSpec.MainWidth"
+                Height="@RecipeImageSpec.MainHeight"
+                IsPortrait="false" />
 
         </div>
 
@@ -87,3 +121,114 @@
     </div>
 
 </dialog>
+
+<style>
+    [data-universal-crop-dialog] {
+        max-width: calc(100vw - 1rem);
+        box-sizing: border-box;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-selector {
+        min-width: 0;
+        margin: 0 0 1rem;
+        padding: 0;
+        border: 0;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-selector legend {
+        margin-bottom: .65rem;
+        color: var(--color-primary);
+        font-size: .88rem;
+        font-weight: 600;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-options {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: .45rem;
+        min-width: 0;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-options button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: .4rem;
+        min-width: 0;
+        min-height: 88px;
+        padding: .55rem .25rem;
+        border: 1px solid var(--color-border);
+        border-radius: 5px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-size: .72rem;
+        text-align: center;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-options button[aria-pressed="true"] {
+        border-color: var(--color-primary);
+        box-shadow: inset 0 0 0 1px var(--color-primary);
+        background: var(--color-bg);
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-options button:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-options small {
+        color: var(--color-muted);
+        font-size: .7rem;
+    }
+
+    [data-universal-crop-dialog]
+        .crop-format-symbol {
+        display: block;
+        box-sizing: border-box;
+        width: 30px;
+        aspect-ratio: var(--format-ratio);
+        border: 1px solid var(--color-primary);
+        border-radius: 2px;
+        background: var(--color-bg);
+    }
+
+    [data-universal-crop-dialog]
+        [data-crop-format="4"] .crop-format-symbol {
+        width: 22px;
+    }
+
+    [data-universal-crop-dialog]
+        [data-crop-frame] {
+        box-sizing: border-box;
+        max-width: 100%;
+        max-height: 48vh;
+        margin-inline: auto;
+    }
+
+    [data-universal-crop-dialog] [hidden] {
+        display: none !important;
+    }
+
+    @@media (max-width: 380px) {
+        [data-universal-crop-dialog]
+            .crop-format-options {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        [data-universal-crop-dialog]
+            .crop-format-options button {
+            min-height: 70px;
+        }
+    }
+</style>

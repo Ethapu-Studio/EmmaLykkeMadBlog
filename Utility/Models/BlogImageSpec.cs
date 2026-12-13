@@ -1,45 +1,60 @@
 namespace EmmaLykkeMadBlog.Utility.Models;
 
+/// <summary>
+/// Blog-specific compatibility layer over the shared
+/// image crop specifications.
+/// </summary>
 public static class BlogImageSpec
 {
     public const int MaxUploadBytes =
-        RecipeImageSpec.MaxUploadBytes;
+        ImageCropSpec.MaxUploadBytes;
 
     public const long MaxSourcePixels =
-        RecipeImageSpec.MaxSourcePixels;
+        ImageCropSpec.MaxSourcePixels;
 
-    public static (int Width, int Height) GetDimensions(
+    /// <summary>
+    /// Maps the persisted blog format explicitly to
+    /// the universal image format.
+    /// </summary>
+    public static ImageCropFormat ToCropFormat(
         BlogImageFormat format) =>
         format switch
         {
-            BlogImageFormat.Landscape => (
-                RecipeImageSpec.MainWidth,
-                RecipeImageSpec.MainHeight),
+            BlogImageFormat.Landscape =>
+                ImageCropFormat.Landscape,
 
-            BlogImageFormat.Wide => (1600, 900),
+            BlogImageFormat.Wide =>
+                ImageCropFormat.Wide,
 
-            BlogImageFormat.Square => (1600, 1600),
+            BlogImageFormat.Square =>
+                ImageCropFormat.Square,
 
-            BlogImageFormat.Portrait => (
-                OwnerPortraitSpec.Width,
-                OwnerPortraitSpec.Height),
+            BlogImageFormat.Portrait =>
+                ImageCropFormat.Portrait,
 
             _ => throw new ArgumentOutOfRangeException(
                 nameof(format))
         };
 
+    public static (int Width, int Height) GetDimensions(
+        BlogImageFormat format)
+    {
+        var dimensions = ImageCropSpec.GetDimensions(
+            ToCropFormat(format));
+
+        return (
+            dimensions.Width,
+            dimensions.Height);
+    }
+
     public static (int Width, int Height) GetThumbnailDimensions(
         BlogImageFormat format)
     {
-        var (width, height) = GetDimensions(format);
-
-        const int longestSide = 640;
-
-        var scale = longestSide /
-            (double)Math.Max(width, height);
+        var dimensions = ImageCropSpec.GetDimensions(
+            ToCropFormat(format));
 
         return (
-            (int)Math.Round(width * scale),
-            (int)Math.Round(height * scale));
+            dimensions.ThumbnailWidth,
+            dimensions.ThumbnailHeight);
     }
 }

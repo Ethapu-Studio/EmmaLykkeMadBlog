@@ -1,0 +1,132 @@
+@using System.Globalization
+@using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Components
+
+@* Shared visual crop controls. The surrounding dialog
+   owns image loading, saving and publication behavior. *@
+
+<div class="portrait-frame"
+     style="@FrameStyle"
+     @attributes="FrameAttributes">
+
+    <canvas width="@Width"
+            height="@Height"
+            tabindex="0"
+            aria-label="@CanvasLabel"
+            @attributes="CanvasAttributes">
+    </canvas>
+
+    <div class="portrait-grid"
+         aria-hidden="true"></div>
+
+</div>
+
+<p class="auth-hint portrait-hint">
+    Træk billedet for at justere placeringen.
+</p>
+
+<div class="portrait-zoom">
+
+    <label for="@ZoomId">
+        Zoom
+    </label>
+
+    <input id="@ZoomId"
+           type="range"
+           min="@MinZoom"
+           max="@MaxZoom"
+           step="0.01"
+           value="@MinZoom"
+           aria-label="Zoom"
+           @attributes="ZoomAttributes" />
+
+</div>
+
+<button type="button"
+        class="auth-link portrait-reset"
+        @attributes="ResetAttributes">
+    Nulstil beskæring
+</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public int Width { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Height { get; set; }
+
+    [Parameter]
+    public bool IsPortrait { get; set; }
+
+    private string Prefix =>
+        IsPortrait
+            ? "portrait"
+            : "recipe-crop";
+
+    private string ZoomId =>
+        IsPortrait
+            ? "portrait-zoom"
+            : "recipe-crop-zoom";
+
+    private string FrameStyle =>
+        FormattableString.Invariant(
+            $"--crop-image-ratio: {Width} / {Height};");
+
+    private static string MinZoom =>
+        ImageCrop.MinZoom.ToString(
+            CultureInfo.InvariantCulture);
+
+    private static string MaxZoom =>
+        ImageCrop.MaxZoom.ToString(
+            CultureInfo.InvariantCulture);
+
+    private string CanvasLabel =>
+        IsPortrait
+            ? "Beskæring af profilbillede. Brug piletasterne til at flytte billedet."
+            : "Beskæring af billede. Brug piletasterne til at flytte billedet.";
+
+    private IReadOnlyDictionary<string, object>
+        FrameAttributes { get; set; } =
+            new Dictionary<string, object>();
+
+    private IReadOnlyDictionary<string, object>
+        CanvasAttributes { get; set; } =
+            new Dictionary<string, object>();
+
+    private IReadOnlyDictionary<string, object>
+        ZoomAttributes { get; set; } =
+            new Dictionary<string, object>();
+
+    private IReadOnlyDictionary<string, object>
+        ResetAttributes { get; set; } =
+            new Dictionary<string, object>();
+
+    protected override void OnParametersSet()
+    {
+        if (Width <= 0 ||
+            Height <= 0 ||
+            Width > 2048 ||
+            Height > 2048)
+        {
+            throw new InvalidOperationException(
+                "Invalid crop canvas dimensions.");
+        }
+
+        FrameAttributes =
+            new Dictionary<string, object>
+            {
+                ["data-crop-frame"] = ""
+            };
+
+        CanvasAttributes = DataAttribute("canvas");
+        ZoomAttributes = DataAttribute("zoom");
+        ResetAttributes = DataAttribute("reset");
+    }
+
+    private IReadOnlyDictionary<string, object>
+        DataAttribute(string suffix) =>
+            new Dictionary<string, object>
+            {
+                [$"data-{Prefix}-{suffix}"] = ""
+            };
+}

@@ -2,11 +2,17 @@ namespace EmmaLykkeMadBlog.Utility.Models;
 
 public static class OwnerPortraitSpec
 {
-    public const int Width = 1200;
-    public const int Height = 1500;
+    public const ImageCropFormat CropFormat =
+        ImageCropFormat.Portrait;
+
+    public const int Width =
+        ImageCropSpec.PortraitWidth;
+
+    public const int Height =
+        ImageCropSpec.PortraitHeight;
 
     public const int MaxUploadBytes =
-        RecipeImageSpec.MaxUploadBytes;
+        ImageCropSpec.MaxUploadBytes;
 
     public const string RelativePath = "owner/portrait.webp";
 }

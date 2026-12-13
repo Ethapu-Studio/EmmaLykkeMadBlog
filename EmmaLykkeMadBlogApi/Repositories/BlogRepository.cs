@@ -360,6 +360,119 @@ public sealed class BlogRepository(
             .Include(r => r.Images.Where(i => i.BlockId == null))
             .AsSingleQuery();
 
+    // ---------- Administration reference selection ----------
+
+    public async Task<AdminBlogReferenceSearchResponse>
+        SearchArticleReferencesAsync(
+            string? search,
+            int? excludeArticleId,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct)
+    {
+        if (!BlogReferenceSearchRules.IsValid(
+            BlogReferenceSearchRules.Article,
+            search,
+            excludeArticleId,
+            selectedIds))
+        {
+            throw new ArgumentException(
+                "Invalid article reference search.");
+        }
+
+        var ids = selectedIds.Distinct().ToArray();
+
+        // One eligible revision per article.
+        // Prefer published content over unpublished
+        // changes to an already published article.
+        var query = db.BlogArticleRevision
+            .AsNoTracking()
+            .Where(r =>
+                (
+                    r.State == BlogRevisionState.Published &&
+                    r.Article.PublishedAt != null
+                ) ||
+                (
+                    r.State == BlogRevisionState.Draft &&
+                    !r.Article.Revisions.Any(p =>
+                        p.State == BlogRevisionState.Published &&
+                        p.Article.PublishedAt != null)
+                ));
+
+        if (excludeArticleId.HasValue)
+        {
+            var excluded = excludeArticleId.Value;
+
+            query = query.Where(r =>
+                r.ArticleId != excluded);
+        }
+
+        var selectedQuery = query.Where(r =>
+            ids.Contains(r.ArticleId));
+
+        var matchesQuery = query.Where(r =>
+            !ids.Contains(r.ArticleId));
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var escaped = search.Trim()
+                .Replace("\\", "\\\\")
+                .Replace("%", "\\%")
+                .Replace("_", "\\_");
+
+            var pattern = "%" + escaped + "%";
+
+            matchesQuery = matchesQuery.Where(r =>
+                EF.Functions.ILike(
+                    r.Title,
+                    pattern,
+                    "\\"));
+        }
+
+        // Resolve selected IDs independently of the
+        // search query so existing selections are retained.
+        IReadOnlyList<AdminBlogReferenceItem> selected =
+            ids.Length == 0
+                ? Array.Empty<AdminBlogReferenceItem>()
+                : await selectedQuery
+                    .OrderBy(r => r.Title)
+                    .ThenBy(r => r.ArticleId)
+                    .Select(AdminReferenceProjection)
+                    .ToListAsync(ct);
+
+        var matches = await matchesQuery
+            .OrderBy(r => r.Title)
+            .ThenBy(r => r.ArticleId)
+            .Take(BlogReferenceSearchRules.MaxResults)
+            .Select(AdminReferenceProjection)
+            .ToListAsync(ct);
+
+        return new AdminBlogReferenceSearchResponse(
+            selected,
+            matches);
+    }
+
+    private static readonly Expression<
+        Func<BlogArticleRevision, AdminBlogReferenceItem>>
+        AdminReferenceProjection = r =>
+            new AdminBlogReferenceItem(
+                r.ArticleId,
+                r.Article.Slug,
+                r.Title,
+                r.ReadingMinutes,
+
+                r.State == BlogRevisionState.Published &&
+                r.Article.PublishedAt != null
+                    ? r.Images
+                        .Where(i =>
+                            i.BlockId == null &&
+                            i.ImagePath != null)
+                        .Select(i => i.ImagePath)
+                        .FirstOrDefault()
+                    : null,
+
+                r.State == BlogRevisionState.Published &&
+                r.Article.PublishedAt != null);
+
     // ---------- Published reference summaries ----------
 
     public async Task<

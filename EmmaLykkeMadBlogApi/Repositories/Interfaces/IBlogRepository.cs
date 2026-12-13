@@ -135,4 +135,11 @@ public interface IBlogRepository
     Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         CancellationToken ct);
+
+    Task<AdminBlogReferenceSearchResponse>
+        SearchArticleReferencesAsync(
+            string? search,
+            int? excludeArticleId,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct);
 }

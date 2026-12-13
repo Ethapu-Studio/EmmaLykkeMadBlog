@@ -101,4 +101,42 @@ public interface IAdminBlogApiClient
             string accessToken,
             AdminBlogAtomicSaveRequest request,
             CancellationToken ct);
+
+    Task<ApiResponse<AdminBlogReferenceSearchResponse>>
+        SearchReferencesAsync(
+            string accessToken,
+            string kind,
+            string? search,
+            int? excludeArticleId,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct);
+
+
+    Task<HttpResponseMessage> UploadBlogImageAsync(
+        string accessToken,
+        Stream image,
+        long contentLength,
+        CancellationToken ct);
+
+    Task<ApiResponse<AdminBlogImageLibraryResponse>>
+        GetImageLibraryAsync(
+            string accessToken,
+            int page,
+            int pageSize,
+            CancellationToken ct);
+
+    // Caller owns the returned HTTP response.
+    // Response bodies are consumed without buffering
+    // the complete private image in frontend memory.
+    Task<HttpResponseMessage> OpenBlogImageSourceAsync(
+        string accessToken,
+        Guid sourceId,
+        CancellationToken ct);
+
+    Task<HttpResponseMessage> OpenBlogImagePreviewAsync(
+        string accessToken,
+        Guid sourceId,
+        BlogImageFormat format,
+        ImageCrop crop,
+        CancellationToken ct);
 }

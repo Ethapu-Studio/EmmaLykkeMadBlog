@@ -17,6 +17,17 @@ public interface IImageProcessor
         bool portrait,
         CancellationToken ct);
 
+    /// <summary>
+    /// Generates a cropped WebP image in a supported
+    /// output format, with an optional matching thumbnail.
+    /// </summary>
+    Task<CroppedImageProcessResult> ProcessCropAsync(
+        byte[] sourceBytes,
+        ImageCrop crop,
+        ImageCropFormat format,
+        bool includeThumbnail,
+        CancellationToken ct);
+
     Task<SourceImageProcessResult> ProcessSourceAsync(
         byte[] bytes, CancellationToken ct);
 

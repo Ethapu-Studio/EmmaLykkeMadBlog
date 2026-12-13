@@ -5,15 +5,27 @@ namespace EmmaLykkeMadBlog.Utility.Models;
 public static class RecipeImageSpec
 {
     // The stored images: always these exact sizes, 4:3, centre-cropped, never stretched.
-    public const int MainWidth = 1600;
-    public const int MainHeight = 1200;
-    public const int ThumbWidth = 640;
-    public const int ThumbHeight = 480;
+    public const ImageCropFormat CropFormat =
+        ImageCropFormat.Landscape;
+
+    public const int MainWidth =
+        ImageCropSpec.LandscapeWidth;
+
+    public const int MainHeight =
+        ImageCropSpec.LandscapeHeight;
+
+    public const int ThumbWidth =
+        ImageCropSpec.LandscapeThumbnailWidth;
+
+    public const int ThumbHeight =
+        ImageCropSpec.LandscapeThumbnailHeight;
 
     // Limits on an upload.
-    public const int MaxUploadBytes = 50 * 1024 * 1024;
+    public const int MaxUploadBytes =
+        ImageCropSpec.MaxUploadBytes;
     public const int MaxImages = 10;
-    public const long MaxSourcePixels = 100_000_000;
+    public const long MaxSourcePixels =
+        ImageCropSpec.MaxSourcePixels;
     public const double MinAspect = 0.5;
     public const double MaxAspect = 2.0;
 

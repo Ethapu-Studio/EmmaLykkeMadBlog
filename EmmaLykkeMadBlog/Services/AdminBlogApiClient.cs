@@ -345,4 +345,234 @@ public sealed class AdminBlogApiClient(
             ct,
             useStructuredErrors: true);
     }
+
+    public Task<ApiResponse<AdminBlogReferenceSearchResponse>>
+        SearchReferencesAsync(
+            string accessToken,
+            string kind,
+            string? search,
+            int? excludeArticleId,
+            IReadOnlyCollection<int> selectedIds,
+            CancellationToken ct)
+    {
+        if (!BlogReferenceSearchRules.IsValid(
+            kind,
+            search,
+            excludeArticleId,
+            selectedIds))
+        {
+            return Task.FromResult(
+                new ApiResponse<AdminBlogReferenceSearchResponse>(
+                    ApiStatus.Invalid));
+        }
+
+        var parameters = new List<string>
+        {
+            "kind=" + Uri.EscapeDataString(kind)
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            parameters.Add(
+                "search=" +
+                Uri.EscapeDataString(search.Trim()));
+        }
+
+        if (excludeArticleId.HasValue)
+        {
+            parameters.Add(
+                "excludeArticleId=" +
+                excludeArticleId.Value.ToString(
+                    CultureInfo.InvariantCulture));
+        }
+
+        foreach (var id in selectedIds.Distinct())
+        {
+            parameters.Add(
+                "selectedId=" +
+                id.ToString(
+                    CultureInfo.InvariantCulture));
+        }
+
+        var url =
+            Root + "/references/search?" +
+            string.Join("&", parameters);
+
+        return SendBlogAsync<AdminBlogReferenceSearchResponse>(
+            HttpMethod.Get,
+            "admin.blog.references.search",
+            url,
+            accessToken,
+            null,
+            ct);
+    }
+
+
+    // ---------- Private blog media ----------
+
+    public async Task<HttpResponseMessage>
+        UploadBlogImageAsync(
+            string accessToken,
+            Stream image,
+            long contentLength,
+            CancellationToken ct)
+    {
+        if (contentLength <= 0 ||
+            contentLength > ImageCropSpec.MaxUploadBytes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(contentLength));
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            Root + "/images/sources");
+
+        request.Headers.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer",
+                accessToken);
+
+        request.Headers.Accept.Add(
+            new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
+                "application/json"));
+
+        // Stream the request body to the API.
+        var content = new StreamContent(image);
+
+        content.Headers.ContentType =
+            new System.Net.Http.Headers.MediaTypeHeaderValue(
+                "application/octet-stream");
+
+        content.Headers.ContentLength = contentLength;
+
+        request.Content = content;
+
+        return await Client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            ct);
+    }
+
+    public Task<ApiResponse<AdminBlogImageLibraryResponse>>
+        GetImageLibraryAsync(
+            string accessToken,
+            int page,
+            int pageSize,
+            CancellationToken ct)
+    {
+        if (page < 1 ||
+            page > BlogImageLibraryRules.MaxPage ||
+            pageSize < 1 ||
+            pageSize > BlogImageLibraryRules.MaxPageSize)
+        {
+            return Task.FromResult(
+                new ApiResponse<AdminBlogImageLibraryResponse>(
+                    ApiStatus.Invalid));
+        }
+
+        var culture =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        var url = Root +
+            "/images/sources?page=" +
+            page.ToString(culture) +
+            "&pageSize=" +
+            pageSize.ToString(culture);
+
+        return SendBlogAsync<AdminBlogImageLibraryResponse>(
+            HttpMethod.Get,
+            "admin.blog.images.library",
+            url,
+            accessToken,
+            null,
+            ct);
+    }
+
+    public Task<HttpResponseMessage>
+        OpenBlogImageSourceAsync(
+            string accessToken,
+            Guid sourceId,
+            CancellationToken ct)
+    {
+        if (sourceId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Invalid source ID.",
+                nameof(sourceId));
+        }
+
+        return OpenBlogImageAsync(
+            accessToken,
+            Root + "/images/sources/" +
+                sourceId.ToString("D"),
+            ct);
+    }
+
+    public Task<HttpResponseMessage>
+        OpenBlogImagePreviewAsync(
+            string accessToken,
+            Guid sourceId,
+            BlogImageFormat format,
+            ImageCrop crop,
+            CancellationToken ct)
+    {
+        if (sourceId == Guid.Empty ||
+            !Enum.IsDefined(format) ||
+            crop is null ||
+            !crop.IsValid())
+        {
+            throw new ArgumentException(
+                "Invalid image preview request.");
+        }
+
+        var culture =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        var url = Root +
+            "/images/sources/" +
+            sourceId.ToString("D") +
+            "/preview" +
+            "?format=" +
+                ((int)format).ToString(culture) +
+            "&centerX=" +
+                Uri.EscapeDataString(
+                    crop.CenterX.ToString("R", culture)) +
+            "&centerY=" +
+                Uri.EscapeDataString(
+                    crop.CenterY.ToString("R", culture)) +
+            "&zoom=" +
+                Uri.EscapeDataString(
+                    crop.Zoom.ToString("R", culture));
+
+        return OpenBlogImageAsync(
+            accessToken,
+            url,
+            ct);
+    }
+
+    private async Task<HttpResponseMessage>
+        OpenBlogImageAsync(
+            string accessToken,
+            string relativeUrl,
+            CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            relativeUrl);
+
+        request.Headers.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer",
+                accessToken);
+
+        request.Headers.Accept.Add(
+            new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue(
+                "image/webp"));
+
+        return await Client.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            ct);
+    }
 }

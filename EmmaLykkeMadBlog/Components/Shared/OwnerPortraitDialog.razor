@@ -61,41 +61,10 @@
 
             <div data-portrait-controls hidden>
 
-                <div class="portrait-frame">
-
-                    <canvas width="@OwnerPortraitSpec.Width"
-                            height="@OwnerPortraitSpec.Height"
-                            data-portrait-canvas
-                            tabindex="0"
-                            aria-label="Beskæring af profilbillede. Brug piletasterne til at flytte billedet.">
-                    </canvas>
-
-                    <div class="portrait-grid"
-                         aria-hidden="true"></div>
-
-                </div>
-
-                <p class="auth-hint portrait-hint">
-                    Træk billedet for at justere placeringen.
-                </p>
-
-                <div class="portrait-zoom">
-                    <label for="portrait-zoom">Zoom</label>
-
-                    <input id="portrait-zoom"
-                           type="range"
-                           min="1"
-                           max="4"
-                           step="0.01"
-                           value="1"
-                           data-portrait-zoom />
-                </div>
-
-                <button type="button"
-                        class="auth-link portrait-reset"
-                        data-portrait-reset>
-                    Nulstil beskæring
-                </button>
+                <ImageCropControls
+                    Width="@OwnerPortraitSpec.Width"
+                    Height="@OwnerPortraitSpec.Height"
+                    IsPortrait="true" />
 
             </div>
 

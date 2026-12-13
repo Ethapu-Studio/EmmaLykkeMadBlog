@@ -106,7 +106,7 @@ public class FileMediaStorage : IMediaStorage
             // Separate upper bound for internally encoded
             // source images, not the browser upload limit.
             const long maxStoredSourceBytes =
-                200L * 1024 * 1024;
+                ImageCropSpec.MaxStoredSourceBytes;
 
             if (stream.Length <= 0 ||
                 stream.Length > maxStoredSourceBytes)

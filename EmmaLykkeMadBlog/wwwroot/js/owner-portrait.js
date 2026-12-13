@@ -10,8 +10,8 @@
         isLocked = () => false
     ) {
         const ctx = canvas.getContext('2d');
-        const width = canvas.width;
-        const height = canvas.height;
+        let width = canvas.width;
+        let height = canvas.height;
 
         let image = null;
         let zoom = 1;
@@ -111,8 +111,21 @@
             draw();
         });
 
+        function stopDrag() {
+            const pointerId = drag?.id;
+
+            drag = null;
+
+            if (pointerId !== undefined &&
+                canvas.hasPointerCapture(pointerId)) {
+
+                canvas.releasePointerCapture(pointerId);
+            }
+        }
+
         function endDrag(event) {
-            if (drag?.id === event.pointerId) drag = null;
+            if (drag?.id === event.pointerId)
+                drag = null;
         }
 
         canvas.addEventListener('pointerup', endDrag);
@@ -137,8 +150,8 @@
         });
 
         function setImage(candidate, crop = null) {
+            stopDrag();
             image = candidate;
-            drag = null;
 
             resetCrop();
 
@@ -146,8 +159,8 @@
         }
 
         function clear() {
+            stopDrag();
             image = null;
-            drag = null;
 
             ctx.clearRect(0, 0, width, height);
         }
@@ -194,6 +207,75 @@
             return true;
         }
 
+        // Changes the preview canvas dimensions while
+        // retaining the current normalized focal point
+        // and zoom whenever the new format permits it.
+        //
+        // These are preview dimensions, not arbitrary
+        // server-side output dimensions. The backend
+        // continues to enforce approved crop formats.
+        function setOutputSize(
+            nextWidth,
+            nextHeight,
+            preserveCrop = true
+        ) {
+            if (isLocked() ||
+                !Number.isSafeInteger(nextWidth) ||
+                !Number.isSafeInteger(nextHeight) ||
+                nextWidth <= 0 ||
+                nextHeight <= 0 ||
+                nextWidth > 2048 ||
+                nextHeight > 2048 ||
+                nextWidth * nextHeight > 4194304) {
+
+                return false;
+            }
+
+            stopDrag();
+
+            if (width === nextWidth &&
+                height === nextHeight) {
+
+                if (image && !preserveCrop)
+                    resetCrop();
+
+                return true;
+            }
+
+            // Read coordinates using the previous
+            // canvas geometry before changing it.
+            const previousCrop =
+                image && preserveCrop
+                    ? getCrop()
+                    : null;
+
+            width = nextWidth;
+            height = nextHeight;
+
+            // Resizing clears the canvas and resets
+            // its drawing context state. draw()
+            // restores the existing rendering settings.
+            canvas.width = width;
+            canvas.height = height;
+
+            if (!image)
+                return true;
+
+            if (previousCrop &&
+                restoreCrop(previousCrop)) {
+
+                return true;
+            }
+
+            resetCrop();
+
+            return true;
+        }
+
+        function getOutputSize() {
+            return { width, height };
+        }
+
         return {
             setImage,
             clear,
@@ -201,7 +283,9 @@
             getCrop,
             restoreCrop,
             resetCrop,
-            stopDrag: () => { drag = null; }
+            stopDrag,
+            setOutputSize,
+            getOutputSize
         };
     }
 
@@ -213,12 +297,16 @@
 
     // Recipe dialogs use the exact same cropper as
     // the existing profile picture dialog.
-    const recipeCropDialogs = new WeakMap();
+    const cropDialogs = new WeakMap();
 
-    function getRecipeCropDialog(dialog) {
-        const existing = recipeCropDialogs.get(dialog);
+    function getCropDialog(dialog) {
+        const existing = cropDialogs.get(dialog);
 
-        if (existing) return existing;
+        if (existing)
+            return existing;
+
+        if (!(dialog instanceof HTMLDialogElement))
+            throw new Error('Invalid crop dialog');
 
         const get = selector =>
             dialog.querySelector(selector);
@@ -229,11 +317,57 @@
         const reset = get('[data-recipe-crop-reset]');
         const save = get('[data-recipe-crop-save]');
         const error = get('[data-recipe-crop-error]');
+        const frame = get('[data-crop-frame]');
+        const contextLabel = get('[data-crop-context]');
+        const selector = get('[data-crop-format-selector]');
+
+        const formatButtons = Array.from(
+            dialog.querySelectorAll('[data-crop-format]')
+        );
+
+        if (!canvas || !controls || !zoom ||
+            !reset || !save || !error ||
+            !frame || !contextLabel || !selector ||
+            formatButtons.length !== 4) {
+
+            throw new Error('Incomplete crop dialog');
+        }
+
+        const formats = new Map();
+
+        for (const button of formatButtons) {
+            const id = Number(button.dataset.cropFormat);
+            const width = Number(button.dataset.width);
+            const height = Number(button.dataset.height);
+
+            if (![1, 2, 3, 4].includes(id) ||
+                formats.has(id) ||
+                !Number.isSafeInteger(width) ||
+                !Number.isSafeInteger(height) ||
+                width <= 0 ||
+                height <= 0 ||
+                width > 2048 ||
+                height > 2048) {
+
+                throw new Error('Invalid crop format specification');
+            }
+
+            formats.set(id, { width, height });
+        }
+
+        const originalWidth = canvas.width;
+        const originalHeight = canvas.height;
 
         let pending = null;
         let objectUrl = null;
         let generation = 0;
         let loading = false;
+        let selectedFormat = 1;
+        let allowedFormats = [1];
+        let legacyRecipe = false;
+        let decodedImage = null;
+        let previousFocus = null;
+        let observer = null;
 
         const cropper = createImageCropper(
             canvas,
@@ -249,6 +383,7 @@
 
         function release() {
             cropper.clear();
+            decodedImage = null;
 
             if (objectUrl) {
                 URL.revokeObjectURL(objectUrl);
@@ -256,11 +391,86 @@
             }
         }
 
+        function syncControls() {
+            selector.hidden =
+                allowedFormats.length <= 1;
+
+            zoom.disabled = loading;
+            reset.disabled = loading;
+
+            save.disabled =
+                loading || !decodedImage;
+
+            for (const button of formatButtons) {
+                const id = Number(
+                    button.dataset.cropFormat
+                );
+
+                button.hidden =
+                    !allowedFormats.includes(id);
+
+                button.disabled = loading;
+
+                button.setAttribute(
+                    'aria-pressed',
+                    String(id === selectedFormat)
+                );
+            }
+        }
+
+        function selectFormat(
+            format,
+            preserveCrop = true
+        ) {
+            if (loading ||
+                !allowedFormats.includes(format)) {
+
+                return false;
+            }
+
+            const dimensions = formats.get(format);
+
+            if (!dimensions)
+                return false;
+
+            // Preserve the original recipe canvas size
+            // for the existing gallery workflow.
+            const width = legacyRecipe
+                ? originalWidth
+                : dimensions.width;
+
+            const height = legacyRecipe
+                ? originalHeight
+                : dimensions.height;
+
+            if (!cropper.setOutputSize(
+                width,
+                height,
+                preserveCrop
+            )) {
+                return false;
+            }
+
+            selectedFormat = format;
+
+            frame.style.setProperty(
+                '--crop-image-ratio',
+                `${width} / ${height}`
+            );
+
+            syncControls();
+
+            return true;
+        }
+
         function finish(result) {
             generation++;
 
             const current = pending;
             pending = null;
+
+            observer?.disconnect();
+            observer = null;
 
             loading = false;
 
@@ -271,26 +481,116 @@
 
             message();
 
+            const focusTarget = previousFocus;
+            previousFocus = null;
+
             if (dialog.open)
                 dialog.close();
 
             current?.resolve(result);
+
+            if (focusTarget instanceof HTMLElement &&
+                focusTarget.isConnected) {
+
+                focusTarget.focus({
+                    preventScroll: true
+                });
+            }
         }
 
-        async function open(blob, initialCrop = null) {
+        function validCrop(crop) {
+            return crop &&
+                Number.isFinite(crop.centerX) &&
+                Number.isFinite(crop.centerY) &&
+                Number.isFinite(crop.zoom) &&
+                crop.centerX >= 0 &&
+                crop.centerX <= 1 &&
+                crop.centerY >= 0 &&
+                crop.centerY <= 1 &&
+                crop.zoom >= 1 &&
+                crop.zoom <= 4;
+        }
+
+        async function open(blob, options = {}) {
             if (pending || dialog.open)
                 throw new Error('Crop dialog already open');
 
-            if (!(blob instanceof Blob) || !blob.size)
+            if (!dialog.isConnected)
+                throw new Error('Crop dialog unavailable');
+
+            if (!(blob instanceof Blob) ||
+                !blob.size ||
+                blob.size > 200 * 1024 * 1024) {
+
                 throw new Error('Invalid image source');
+            }
+
+            const requested = options.allowedFormats;
+
+            if (!Array.isArray(requested) ||
+                !requested.length ||
+                requested.some(id => !formats.has(id))) {
+
+                throw new Error('Invalid crop format options');
+            }
+
+            const allowed = [...new Set(requested)];
+
+            if (!allowed.includes(options.format)) {
+                throw new Error('Invalid initial crop format');
+            }
+
+            if (options.crop != null &&
+                !validCrop(options.crop)) {
+
+                throw new Error('Invalid initial crop');
+            }
+
+            legacyRecipe = options.legacyRecipe === true;
+
+            if (legacyRecipe &&
+                (
+                    allowed.length !== 1 ||
+                    allowed[0] !== 1
+                )) {
+
+                throw new Error('Invalid recipe crop format');
+            }
+
+            allowedFormats = allowed;
+            selectedFormat = options.format;
+
+            contextLabel.textContent =
+                typeof options.context === 'string'
+                    ? options.context
+                    : 'Billeder';
+
+            save.textContent =
+                legacyRecipe
+                    ? 'Gem billede'
+                    : 'Brug billede';
+
+            loading = false;
+
+            release();
+
+            if (!selectFormat(
+                selectedFormat,
+                false
+            )) {
+                throw new Error('Crop format could not be selected');
+            }
 
             const current = ++generation;
 
-            loading = true;
-            controls.hidden = true;
-            save.disabled = true;
+            previousFocus = document.activeElement;
 
-            message();
+            controls.hidden = true;
+            loading = true;
+
+            syncControls();
+
+            message('Indl\u00e6ser billede...');
 
             dialog.showModal();
 
@@ -298,17 +598,33 @@
                 pending = { resolve };
             });
 
-            const url = URL.createObjectURL(blob);
-            objectUrl = url;
+            // Enhanced navigation may remove the dialog
+            // without dispatching a normal close event.
+            observer = new MutationObserver(() => {
+                if (!dialog.isConnected && pending)
+                    finish(null);
+            });
 
-            const candidate = new Image();
-            candidate.src = url;
+            observer.observe(
+                document.documentElement,
+                {
+                    childList: true,
+                    subtree: true
+                }
+            );
 
             try {
+                objectUrl = URL.createObjectURL(blob);
+
+                const candidate = new Image();
+                candidate.src = objectUrl;
+
                 await candidate.decode();
 
                 if (current !== generation ||
-                    !dialog.open) {
+                    !dialog.open ||
+                    !dialog.isConnected) {
+
                     return result;
                 }
 
@@ -316,29 +632,47 @@
                     candidate.naturalWidth *
                     candidate.naturalHeight;
 
-                if (!pixels ||
-                    pixels > Number(dialog.dataset.maxPixels)) {
+                const maxPixels = Number(
+                    dialog.dataset.maxPixels
+                );
+
+                if (!Number.isSafeInteger(pixels) ||
+                    pixels <= 0 ||
+                    !Number.isFinite(maxPixels) ||
+                    maxPixels <= 0 ||
+                    pixels > maxPixels) {
+
                     throw new Error('Invalid resolution');
                 }
 
-                controls.hidden = false;
+                decodedImage = candidate;
 
                 cropper.setImage(
                     candidate,
-                    initialCrop
+                    options.crop || null
                 );
 
+                controls.hidden = false;
                 loading = false;
-                save.disabled = false;
+
+                syncControls();
+                message();
+
+                canvas.focus({
+                    preventScroll: true
+                });
             }
             catch {
                 if (current === generation) {
                     release();
 
                     loading = false;
+                    controls.hidden = true;
+
+                    syncControls();
 
                     message(
-                        'Billedet kunne ikke åbnes.'
+                        'Billedet kunne ikke \u00e5bnes.'
                     );
                 }
             }
@@ -346,59 +680,117 @@
             return result;
         }
 
+        for (const button of formatButtons) {
+            button.addEventListener('click', () => {
+                if (!pending ||
+                    loading ||
+                    !decodedImage) {
+
+                    return;
+                }
+
+                const format = Number(
+                    button.dataset.cropFormat
+                );
+
+                if (!selectFormat(format)) {
+                    message(
+                        'Billedformatet kunne ikke \u00e6ndres.'
+                    );
+
+                    return;
+                }
+
+                message();
+            });
+        }
+
         save.addEventListener('click', async () => {
-            if (!pending || loading) return;
+            if (!pending ||
+                loading ||
+                !decodedImage) {
+
+                return;
+            }
 
             cropper.stopDrag();
 
             const crop = cropper.getCrop();
 
-            if (!crop) return;
+            if (!validCrop(crop))
+                return;
 
             const current = pending;
+            const format = selectedFormat;
+            const dimensions = formats.get(format);
 
             loading = true;
-            save.disabled = true;
+            syncControls();
+
+            let thumbnail = null;
 
             try {
-                // A small local preview only.
-                // The full photograph is retained separately.
-                const thumbnail = document.createElement('canvas');
+                thumbnail =
+                    document.createElement('canvas');
 
-                thumbnail.width = 640;
-                thumbnail.height = 480;
+                thumbnail.width = dimensions.width;
+                thumbnail.height = dimensions.height;
 
-                const context = thumbnail.getContext('2d');
+                const context =
+                    thumbnail.getContext('2d');
+
+                if (!context)
+                    throw new Error('Canvas unavailable');
 
                 context.drawImage(
                     canvas,
-                    0, 0,
+                    0,
+                    0,
                     thumbnail.width,
                     thumbnail.height
                 );
 
-                const preview = await new Promise(resolve => {
-                    thumbnail.toBlob(
-                        resolve,
-                        'image/jpeg',
-                        0.9
-                    );
-                });
+                const preview = await new Promise(
+                    resolve => {
+                        thumbnail.toBlob(
+                            resolve,
+                            'image/jpeg',
+                            0.9
+                        );
+                    }
+                );
 
-                if (pending !== current) return;
+                if (pending !== current)
+                    return;
 
                 if (!preview)
                     throw new Error('Preview encoding failed');
 
-                finish({ crop, preview });
+                // Existing recipe consumers retain
+                // their exact original return contract.
+                finish(
+                    legacyRecipe
+                        ? { crop, preview }
+                        : { crop, preview, format }
+                );
             }
             catch {
-                if (pending !== current) return;
+                if (pending !== current)
+                    return;
 
                 loading = false;
-                save.disabled = false;
 
-                message('Beskæringen kunne ikke gemmes.');
+                syncControls();
+
+                message(
+                    'Besk\u00e6ringen kunne ikke gemmes.'
+                );
+            }
+            finally {
+                if (thumbnail) {
+                    thumbnail.width = 0;
+                    thumbnail.height = 0;
+                }
             }
         });
 
@@ -426,19 +818,43 @@
             cancel: () => finish(null)
         });
 
-        recipeCropDialogs.set(dialog, adapter);
+        cropDialogs.set(dialog, adapter);
 
         return adapter;
     }
 
-    window.EmmaRecipeCropDialog = Object.freeze({
-        open(dialog, blob, initialCrop = null) {
-            return getRecipeCropDialog(dialog)
-                .open(blob, initialCrop);
+    // Universal interface for new image consumers.
+    window.EmmaCropDialog = Object.freeze({
+        open(dialog, blob, options) {
+            return getCropDialog(dialog).open(
+                blob,
+                options
+            );
         },
 
         cancel(dialog) {
-            recipeCropDialogs.get(dialog)?.cancel();
+            cropDialogs.get(dialog)?.cancel();
+        }
+    });
+
+    // Compatibility interface for the existing recipe
+    // gallery. Uses the exact same dialog adapter.
+    window.EmmaRecipeCropDialog = Object.freeze({
+        open(dialog, blob, initialCrop = null) {
+            return getCropDialog(dialog).open(
+                blob,
+                {
+                    allowedFormats: [1],
+                    format: 1,
+                    crop: initialCrop,
+                    context: 'Opskriftsbilleder',
+                    legacyRecipe: true
+                }
+            );
+        },
+
+        cancel(dialog) {
+            cropDialogs.get(dialog)?.cancel();
         }
     });
 

@@ -21,6 +21,28 @@ public static class BlogEndpoints
                 policy => policy.RequireRole("Admin"))
             .AddEndpointFilter(ProtectRequestAsync);
 
+        // ---------- Private blog image transfers ----------
+
+        group.MapPost(
+                "/images/sources",
+                UploadBlogImageAsync)
+            .RequireRateLimiting("auth")
+            .WithMetadata(
+                new RequestSizeLimitAttribute(
+                    ImageCropSpec.MaxUploadBytes));
+
+        group.MapGet(
+            "/images/sources",
+            ListBlogImagesAsync);
+
+        group.MapGet(
+            "/images/sources/{sourceId:guid}",
+            GetBlogImageSourceAsync);
+
+        group.MapGet(
+            "/images/sources/{sourceId:guid}/preview",
+            GetBlogImagePreviewAsync);
+
         // Combined recipe and blog draft retrieval.
         group.MapGet(
             "/drafts",
@@ -41,6 +63,11 @@ public static class BlogEndpoints
             .WithMetadata(
                 new RequestSizeLimitAttribute(
                     BlogRules.JsonBodyLimit));
+
+        // Read-only content reference selection.
+        group.MapGet(
+            "/references/search",
+            SearchBlogReferencesAsync);
 
         // ---------- Article administration ----------
 
@@ -831,4 +858,821 @@ public static class BlogEndpoints
             _ =>
                 "Handlingen kunne ikke gennemføres."
         };
+
+    private static async Task<IResult>
+        SearchBlogReferencesAsync(
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct)
+    {
+        if (http.Request.QueryString.Value is
+            { Length: > 8192 })
+        {
+            return Error(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        var query = http.Request.Query;
+
+        // Explicit query parameter allowlist.
+        foreach (var key in query.Keys)
+        {
+            if (!key.Equals(
+                    "kind",
+                    StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals(
+                    "search",
+                    StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals(
+                    "excludeArticleId",
+                    StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals(
+                    "selectedId",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return Error(
+                    StatusCodes.Status400BadRequest,
+                    "invalid");
+            }
+        }
+
+        var kindValues = query["kind"];
+        var searchValues = query["search"];
+        var excludedValues = query["excludeArticleId"];
+        var selectedValues = query["selectedId"];
+
+        if (kindValues.Count != 1 ||
+            searchValues.Count > 1 ||
+            excludedValues.Count > 1 ||
+            selectedValues.Count >
+                BlogReferenceSearchRules.MaxSelectedIds)
+        {
+            return Error(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        var kind = kindValues.ToString();
+        var search = searchValues.ToString();
+
+        int? excludeArticleId = null;
+
+        if (excludedValues.Count == 1)
+        {
+            if (!int.TryParse(
+                    excludedValues[0],
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var excluded) ||
+                excluded <= 0)
+            {
+                return Error(
+                    StatusCodes.Status400BadRequest,
+                    "invalid");
+            }
+
+            excludeArticleId = excluded;
+        }
+
+        var selectedIds = new HashSet<int>();
+
+        foreach (var value in selectedValues)
+        {
+            if (!int.TryParse(
+                    value,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var selected) ||
+                selected <= 0)
+            {
+                return Error(
+                    StatusCodes.Status400BadRequest,
+                    "invalid");
+            }
+
+            selectedIds.Add(selected);
+        }
+
+        if (!BlogReferenceSearchRules.IsValid(
+                kind,
+                search,
+                excludeArticleId,
+                selectedIds))
+        {
+            return Error(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        // The browser never receives this token.
+        var token = await GetAccessTokenAsync(http);
+
+        return ToResult(
+            await api.SearchReferencesAsync(
+                token,
+                kind,
+                search,
+                excludeArticleId,
+                selectedIds,
+                ct));
+    }
+
+
+    // ---------- Private blog media handlers ----------
+
+    private static readonly SemaphoreSlim BlogMediaGate =
+        new(1, 1);
+
+    private const int BlogMediaJsonLimit = 65536;
+
+    private const int BlogPreviewByteLimit =
+        4 * 1024 * 1024;
+
+    private static async Task<IResult>
+        UploadBlogImageAsync(
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct)
+    {
+        if (!string.Equals(
+                http.Request.ContentType,
+                "application/octet-stream",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return BlogMediaError(
+                StatusCodes.Status415UnsupportedMediaType,
+                "invalid_image");
+        }
+
+        var length = http.Request.ContentLength;
+
+        if (length is null)
+        {
+            return BlogMediaError(
+                StatusCodes.Status411LengthRequired,
+                "invalid_image");
+        }
+
+        if (length <= 0)
+        {
+            return BlogMediaError(
+                StatusCodes.Status400BadRequest,
+                "invalid_image");
+        }
+
+        if (length > ImageCropSpec.MaxUploadBytes)
+        {
+            return BlogMediaError(
+                StatusCodes.Status413PayloadTooLarge,
+                "too_large");
+        }
+
+        if (!await BlogMediaGate.WaitAsync(0, ct))
+        {
+            http.Response.Headers["Retry-After"] = "2";
+
+            return BlogMediaError(
+                StatusCodes.Status429TooManyRequests,
+                "media_busy");
+        }
+
+        try
+        {
+            using var timeout =
+                CancellationTokenSource
+                    .CreateLinkedTokenSource(ct);
+
+            timeout.CancelAfter(
+                TimeSpan.FromMinutes(3));
+
+            var token =
+                await GetAccessTokenAsync(http);
+
+            using var response =
+                await api.UploadBlogImageAsync(
+                    token,
+                    http.Request.Body,
+                    length.Value,
+                    timeout.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return await BlogMediaApiErrorAsync(
+                    http,
+                    response,
+                    timeout.Token);
+            }
+
+            var source =
+                await ReadBlogMediaJsonAsync<
+                    AdminBlogImageSourceResponse>(
+                    response,
+                    timeout.Token);
+
+            if (source is null ||
+                source.Id == Guid.Empty ||
+                source.CreatedAt == default ||
+                !ImageCropSpec.ValidSourceDimensions(
+                    source.Width,
+                    source.Height))
+            {
+                return BlogMediaError(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "upload_uncertain");
+            }
+
+            return Results.Ok(source);
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            IOException or
+            System.Text.Json.JsonException or
+            InvalidOperationException or
+            OperationCanceledException)
+        {
+            // Registration may have completed before
+            // the transport failed. Never retry automatically.
+            return BlogMediaError(
+                StatusCodes.Status503ServiceUnavailable,
+                "upload_uncertain");
+        }
+        finally
+        {
+            BlogMediaGate.Release();
+        }
+    }
+
+    private static async Task<IResult>
+        ListBlogImagesAsync(
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct,
+            int page = 1,
+            int pageSize =
+                BlogImageLibraryRules.DefaultPageSize)
+    {
+        if (page < 1 ||
+            page > BlogImageLibraryRules.MaxPage ||
+            pageSize < 1 ||
+            pageSize > BlogImageLibraryRules.MaxPageSize)
+        {
+            return BlogMediaError(
+                StatusCodes.Status400BadRequest,
+                "invalid");
+        }
+
+        var token =
+            await GetAccessTokenAsync(http);
+
+        return ToResult(
+            await api.GetImageLibraryAsync(
+                token,
+                page,
+                pageSize,
+                ct));
+    }
+
+    private static Task<IResult>
+        GetBlogImageSourceAsync(
+            Guid sourceId,
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct)
+    {
+        if (sourceId == Guid.Empty)
+        {
+            return Task.FromResult(
+                BlogMediaError(
+                    StatusCodes.Status404NotFound,
+                    "not_found"));
+        }
+
+        return TransferBlogImageAsync(
+            http,
+            (token, cancellationToken) =>
+                api.OpenBlogImageSourceAsync(
+                    token,
+                    sourceId,
+                    cancellationToken),
+            ImageCropSpec.MaxStoredSourceBytes,
+            ct);
+    }
+
+    private static Task<IResult>
+        GetBlogImagePreviewAsync(
+            Guid sourceId,
+            HttpContext http,
+            IAdminBlogApiClient api,
+            CancellationToken ct)
+    {
+        if (sourceId == Guid.Empty)
+        {
+            return Task.FromResult(
+                BlogMediaError(
+                    StatusCodes.Status404NotFound,
+                    "not_found"));
+        }
+
+        var query = http.Request.Query;
+
+        // Require exactly the four crop parameters.
+        if (query.Count != 4 ||
+            !query.TryGetValue("format", out var formats) ||
+            !query.TryGetValue("centerX", out var centersX) ||
+            !query.TryGetValue("centerY", out var centersY) ||
+            !query.TryGetValue("zoom", out var zooms) ||
+            formats.Count != 1 ||
+            centersX.Count != 1 ||
+            centersY.Count != 1 ||
+            zooms.Count != 1)
+        {
+            return Task.FromResult(
+                BlogMediaError(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_crop"));
+        }
+
+        var culture =
+            System.Globalization.CultureInfo.InvariantCulture;
+
+        var numberStyle =
+            System.Globalization.NumberStyles.Float;
+
+        if (!int.TryParse(
+                formats[0],
+                System.Globalization.NumberStyles.None,
+                culture,
+                out var formatValue) ||
+
+            !Enum.IsDefined(
+                (BlogImageFormat)formatValue) ||
+
+            !double.TryParse(
+                centersX[0],
+                numberStyle,
+                culture,
+                out var centerX) ||
+
+            !double.TryParse(
+                centersY[0],
+                numberStyle,
+                culture,
+                out var centerY) ||
+
+            !double.TryParse(
+                zooms[0],
+                numberStyle,
+                culture,
+                out var zoom))
+        {
+            return Task.FromResult(
+                BlogMediaError(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_crop"));
+        }
+
+        var crop = new ImageCrop(
+            centerX,
+            centerY,
+            zoom);
+
+        if (!crop.IsValid())
+        {
+            return Task.FromResult(
+                BlogMediaError(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_crop"));
+        }
+
+        return TransferBlogImageAsync(
+            http,
+            (token, cancellationToken) =>
+                api.OpenBlogImagePreviewAsync(
+                    token,
+                    sourceId,
+                    (BlogImageFormat)formatValue,
+                    crop,
+                    cancellationToken),
+            BlogPreviewByteLimit,
+            ct);
+    }
+
+    // ---------- Bounded image streaming ----------
+
+    private static async Task<IResult>
+        TransferBlogImageAsync(
+            HttpContext http,
+            Func<string, CancellationToken,
+                Task<HttpResponseMessage>> open,
+            long maximumBytes,
+            CancellationToken ct)
+    {
+        if (!await BlogMediaGate.WaitAsync(0, ct))
+        {
+            http.Response.Headers["Retry-After"] = "2";
+
+            return BlogMediaError(
+                StatusCodes.Status429TooManyRequests,
+                "media_busy");
+        }
+
+        try
+        {
+            using var timeout =
+                CancellationTokenSource
+                    .CreateLinkedTokenSource(ct);
+
+            timeout.CancelAfter(
+                TimeSpan.FromMinutes(2));
+
+            var token =
+                await GetAccessTokenAsync(http);
+
+            using var upstream =
+                await open(token, timeout.Token);
+
+            if (!upstream.IsSuccessStatusCode)
+            {
+                return await BlogMediaApiErrorAsync(
+                    http,
+                    upstream,
+                    timeout.Token);
+            }
+
+            if (upstream.StatusCode !=
+                    System.Net.HttpStatusCode.OK ||
+
+                !string.Equals(
+                    upstream.Content.Headers.ContentType?.MediaType,
+                    "image/webp",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BlogMediaError(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "source_unavailable");
+            }
+
+            var length =
+                upstream.Content.Headers.ContentLength;
+
+            if (length is <= 0 ||
+                length > maximumBytes)
+            {
+                return BlogMediaError(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "source_unavailable");
+            }
+
+            await using var source =
+                await upstream.Content.ReadAsStreamAsync(
+                    timeout.Token);
+
+            // Validate WebP container signature.
+            var signature = new byte[12];
+
+            // Use positional arguments for the stream
+            // overload to avoid parameter-name mismatches.
+            var signatureRead =
+                await source.ReadAtLeastAsync(
+                    signature.AsMemory(),
+                    signature.Length,
+                    false,
+                    timeout.Token);
+
+            if (signatureRead != signature.Length ||
+                signature[0] != (byte)'R' ||
+                signature[1] != (byte)'I' ||
+                signature[2] != (byte)'F' ||
+                signature[3] != (byte)'F' ||
+                signature[8] != (byte)'W' ||
+                signature[9] != (byte)'E' ||
+                signature[10] != (byte)'B' ||
+                signature[11] != (byte)'P')
+            {
+                return BlogMediaError(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "source_unavailable");
+            }
+
+            // RIFF size excludes its eight-byte header.
+            var declaredLength =
+                (long)System.Buffers.Binary.BinaryPrimitives
+                    .ReadUInt32LittleEndian(
+                        signature.AsSpan(4, 4)) + 8;
+
+            if (declaredLength < 12 ||
+                declaredLength > maximumBytes ||
+                (length.HasValue &&
+                    length.Value != declaredLength))
+            {
+                return BlogMediaError(
+                    StatusCodes.Status503ServiceUnavailable,
+                    "source_unavailable");
+            }
+
+            var response = http.Response;
+
+            response.StatusCode =
+                StatusCodes.Status200OK;
+
+            response.ContentType = "image/webp";
+            response.ContentLength = declaredLength;
+
+            response.Headers["Accept-Ranges"] =
+                "none";
+
+            // Private response headers are inherited
+            // from ProtectRequestAsync.
+
+            await response.Body.WriteAsync(
+                signature.AsMemory(),
+                timeout.Token);
+
+            var buffer =
+                System.Buffers.ArrayPool<byte>
+                    .Shared.Rent(81920);
+
+            try
+            {
+                long transferred = signature.Length;
+
+                while (true)
+                {
+                    var read = await source.ReadAsync(
+                        buffer.AsMemory(),
+                        timeout.Token);
+
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    if (transferred + read >
+                            maximumBytes ||
+                        transferred + read >
+                            declaredLength)
+                    {
+                        http.Abort();
+
+                        return Results.Empty;
+                    }
+
+                    await response.Body.WriteAsync(
+                        buffer.AsMemory(0, read),
+                        timeout.Token);
+
+                    transferred += read;
+                }
+
+                if (transferred != declaredLength)
+                {
+                    http.Abort();
+
+                    return Results.Empty;
+                }
+
+                await response.Body.FlushAsync(
+                    timeout.Token);
+
+                return Results.Empty;
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>
+                    .Shared.Return(
+                        buffer,
+                        clearArray: true);
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            IOException or
+            InvalidOperationException or
+            OperationCanceledException)
+        {
+            if (http.Response.HasStarted)
+            {
+                http.Abort();
+
+                return Results.Empty;
+            }
+
+            http.Response.ContentLength = null;
+            http.Response.ContentType = null;
+
+            return BlogMediaError(
+                StatusCodes.Status503ServiceUnavailable,
+                "source_unavailable");
+        }
+        finally
+        {
+            BlogMediaGate.Release();
+        }
+    }
+
+    // ---------- Bounded JSON and error mapping ----------
+
+    private static async Task<T?>
+        ReadBlogMediaJsonAsync<T>(
+            HttpResponseMessage response,
+            CancellationToken ct)
+        where T : class
+    {
+        var mediaType =
+            response.Content.Headers.ContentType?.MediaType;
+
+        if (!string.Equals(
+                mediaType,
+                "application/json",
+                StringComparison.OrdinalIgnoreCase) &&
+
+            !string.Equals(
+                mediaType,
+                "application/problem+json",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (response.Content.Headers.ContentLength >
+            BlogMediaJsonLimit)
+        {
+            return null;
+        }
+
+        await using var stream =
+            await response.Content.ReadAsStreamAsync(ct);
+
+        using var buffer = new MemoryStream();
+
+        var chunk = new byte[4096];
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(
+                chunk.AsMemory(),
+                ct);
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (buffer.Length + read >
+                BlogMediaJsonLimit)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        buffer.Position = 0;
+
+        return await System.Text.Json.JsonSerializer
+            .DeserializeAsync<T>(
+                buffer,
+                new System.Text.Json.JsonSerializerOptions(
+                    System.Text.Json.JsonSerializerDefaults.Web),
+                ct);
+    }
+
+    private sealed record BlogMediaErrorResponse(
+        string? Code);
+
+    private static async Task<IResult>
+        BlogMediaApiErrorAsync(
+            HttpContext http,
+            HttpResponseMessage response,
+            CancellationToken ct)
+    {
+        var status = (int)response.StatusCode;
+
+        if (status is 401 or 403)
+        {
+            return BlogMediaError(
+                status,
+                "denied");
+        }
+
+        if (status == 404)
+        {
+            return BlogMediaError(
+                status,
+                "source_unavailable");
+        }
+
+        if (status == 413)
+        {
+            return BlogMediaError(
+                status,
+                "too_large");
+        }
+
+        if (status == 415)
+        {
+            return BlogMediaError(
+                status,
+                "invalid_image");
+        }
+
+        if (status == 429)
+        {
+            http.Response.Headers["Retry-After"] = "2";
+
+            return BlogMediaError(
+                status,
+                "media_busy");
+        }
+
+        if (status == 400)
+        {
+            BlogMediaErrorResponse? error = null;
+
+            try
+            {
+                error =
+                    await ReadBlogMediaJsonAsync<
+                        BlogMediaErrorResponse>(
+                            response,
+                            ct);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Never expose malformed API content.
+            }
+
+            var code = error?.Code switch
+            {
+                "invalid_image" => "invalid_image",
+                "invalid_crop" => "invalid_crop",
+                "image_too_large" => "image_too_large",
+                "too_large" => "too_large",
+                _ => "invalid"
+            };
+
+            return BlogMediaError(
+                status,
+                code);
+        }
+
+        return BlogMediaError(
+            StatusCodes.Status503ServiceUnavailable,
+            HttpMethods.IsPost(http.Request.Method)
+                ? "upload_uncertain"
+                : "unavailable");
+    }
+
+    private static IResult BlogMediaError(
+        int status,
+        string code)
+    {
+        var message = code switch
+        {
+            "invalid_image" =>
+                "V\u00e6lg et gyldigt billede i JPEG-, PNG- eller WebP-format.",
+
+            "invalid_crop" =>
+                "Besk\u00e6ringen er ugyldig. Just\u00e9r billedet og pr\u00f8v igen.",
+
+            "image_too_large" =>
+                "Billedets opl\u00f8sning er for stor.",
+
+            "too_large" =>
+                "Billedet m\u00e5 h\u00f8jst fylde 50 MB.",
+
+            "media_busy" =>
+                "Der arbejdes allerede med et billede. Pr\u00f8v igen om lidt.",
+
+            "source_unavailable" or "not_found" =>
+                "Billedet kunne ikke findes eller indl\u00e6ses.",
+
+            "denied" =>
+                "Du har ikke adgang. Log ind igen.",
+
+            "upload_uncertain" =>
+                "Upload kunne ikke bekr\u00e6ftes. Kontroll\u00e9r Mine billeder, f\u00f8r du pr\u00f8ver igen.",
+
+            "invalid" =>
+                "Foresp\u00f8rgslen er ugyldig.",
+
+            _ =>
+                "Billedet kunne ikke indl\u00e6ses. Pr\u00f8v igen."
+        };
+
+        return Results.Json(
+            new { code, message },
+            statusCode: status);
+    }
 }

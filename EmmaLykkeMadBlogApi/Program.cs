@@ -160,6 +160,7 @@ builder.Services.AddScoped<IAdminTaxonomyService, AdminTaxonomyService>();
 builder.Services.AddScoped<IBlogRepository, BlogRepository>();
 builder.Services.AddScoped<IBlogService, BlogService>();
 builder.Services.AddScoped<IAdminBlogService, AdminBlogService>();
+builder.Services.AddScoped<IAdminBlogImageService, AdminBlogImageService>();
 builder.Services.AddScoped<IAdminDraftService, AdminDraftService>();
 
 // Recipe images: where they are stored, how they are checked, and the service behind the image endpoints.
