@@ -94,16 +94,7 @@
         </p>
     </header>
 
-    <AuthorizeView Roles="Admin">
-        <Authorized>
-            <div class="blog-admin-actions">
-                <a class="blog-admin-action"
-                   href="/admin/blog/ny">
-                    Tilføj blogindlæg
-                </a>
-            </div>
-        </Authorized>
-    </AuthorizeView>
+
 
     <form class="blog-search"
           method="get"
@@ -705,48 +696,8 @@
             justify-content: flex-start;
         }
     }
-    .blog-overview .blog-admin-actions {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        align-items: center;
-        gap: .75rem;
-        margin: 0 0 1.5rem;
-    }
 
-    .blog-overview .blog-admin-action {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 44px;
-        max-width: 100%;
-        padding: .65rem 1rem;
-        border: 1px solid var(--color-primary);
-        border-radius: 4px;
-        background: var(--color-surface);
-        color: var(--color-primary);
-        font-size: .875rem;
-        font-weight: 600;
-        line-height: 1.4;
-        text-align: center;
-        text-decoration: none;
-        overflow-wrap: anywhere;
-    }
 
-    .blog-overview .blog-admin-action:hover {
-        background: var(--color-bg);
-        color: var(--color-primary);
-        text-decoration: underline;
-    }
 
-    .blog-overview .blog-admin-action:focus-visible {
-        outline: 2px solid var(--color-primary);
-        outline-offset: 3px;
-    }
 
-    @@media (max-width: 600px) {
-        .blog-overview .blog-admin-actions {
-            justify-content: flex-start;
-        }
-    }
 </style>
