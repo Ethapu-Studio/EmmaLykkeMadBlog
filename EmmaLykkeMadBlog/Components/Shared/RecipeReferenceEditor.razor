@@ -6,7 +6,10 @@
          data-reference-slug="@RecipeSlug"
          aria-label="Se også">
 
-    <h2>Se også (valgfrit)</h2>
+    <details class="rre-details" open="@ReferencesIsOpen()">
+        <summary>Se også (valgfrit)</summary>
+
+
 
     <p class="rre-help">
         Tilføj op til 5 opskrifter, blogindlæg eller eksterne links.
@@ -213,6 +216,7 @@
         </p>
     </noscript>
 
+    </details>
 </section>
 
 @code {
@@ -243,6 +247,12 @@
         }
     }
 
+    // Keep the dropdown open when references exist or validation needs attention.
+    private bool ReferencesIsOpen() =>
+        Rows.Any(row => !row.IsEmpty()) ||
+        Errors.Any(entry =>
+            entry.Key == "References" ||
+            entry.Key.StartsWith("References[", StringComparison.Ordinal));
     private static string ErrorText(string code, string key)
     {
         var field = key.EndsWith(".Url", StringComparison.Ordinal)
@@ -314,9 +324,11 @@
         min-width: 0;
     }
 
-    .rre-editor h2 {
-        font-size: 1.1rem;
-        margin: 0 0 8px;
+    .rre-details summary {
+        cursor: pointer;
+        font-family: var(--font-heading);
+        font-size: 1.4rem;
+        color: var(--color-primary);
     }
 
     .rre-help,
