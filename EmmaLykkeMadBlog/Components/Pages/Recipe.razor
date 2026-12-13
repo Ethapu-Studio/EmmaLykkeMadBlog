@@ -115,6 +115,17 @@
             </section>
         }
 
+        @if (recipe.Tips is { Count: > 0 })
+        {
+            <section class="rp-tips" aria-label="Tips og tricks">
+                <ul>
+                    @foreach (var tip in recipe.Tips)
+                    {
+                        <li>@tip</li>
+                    }
+                </ul>
+            </section>
+        }
         <RecipeTagDiscovery
             Tags="recipe.TagItems"
             Heading="Find lignende opskrifter" />
@@ -373,6 +384,37 @@ else if (unavailable)
         font-size: 1.05rem;
     }
 
+    /* ---------- Recipe tips ---------- */
+    .recipe-page .rp-tips {
+        margin-top: var(--space-section);
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .recipe-page .rp-tips ul {
+        display: grid;
+        gap: .85rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .recipe-page .rp-tips li {
+        display: grid;
+        grid-template-columns: .55rem minmax(0, 1fr);
+        align-items: start;
+        gap: .85rem;
+        line-height: 1.7;
+    }
+
+    .recipe-page .rp-tips li::before {
+        content: "";
+        width: .45rem;
+        height: .45rem;
+        margin-top: .65em;
+        border-radius: 50%;
+        background: var(--color-primary);
+    }
     /* ---------- Notice (API unavailable) ---------- */
     .recipe-page .rp-notice {
         padding: 2.5rem 0;
