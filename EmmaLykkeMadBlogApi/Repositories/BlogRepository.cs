@@ -335,6 +335,10 @@ public sealed class BlogRepository(
             .OrderBy(c => c.SortOrder)
             .ThenBy(c => c.Name)
             .ThenBy(c => c.Id)
+            .Where(c => db.BlogArticleRevision.Any(r =>
+                r.CategoryId == c.Id &&
+                r.State == BlogRevisionState.Published &&
+                r.Article.PublishedAt != null))
             .Select(c => new BlogCategoryResponse(
                 c.Id,
                 c.Name,
@@ -344,7 +348,6 @@ public sealed class BlogRepository(
                     r.CategoryId == c.Id &&
                     r.State == BlogRevisionState.Published &&
                     r.Article.PublishedAt != null)))
-            .Where(c => c.ArticleCount > 0)
             .ToListAsync(ct);
 
     // Load only the requested revision.
