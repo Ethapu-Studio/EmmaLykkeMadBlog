@@ -9,7 +9,7 @@
     <h2>Se også (valgfrit)</h2>
 
     <p class="rre-help">
-        Tilføj op til 5 opskrifter eller eksterne links.
+        Tilføj op til 5 opskrifter, blogindlæg eller eksterne links.
         Træk referencerne for at ændre rækkefølgen.
     </p>
 
@@ -72,6 +72,10 @@
                                     selected="@(row.Kind == RecipeReferenceKinds.Recipe)">
                                 Opskrift
                             </option>
+                            <option value="article"
+                                    selected="@(row.Kind == RecipeReferenceKinds.Article)">
+                                Blogindlæg
+                            </option>
                             <option value="external"
                                     selected="@(row.Kind == RecipeReferenceKinds.External)">
                                 Eksternt link
@@ -100,20 +104,25 @@
 
                 <div class="rre-recipe"
                      data-reference-recipe
-                     hidden="@(row.Kind != RecipeReferenceKinds.Recipe)">
+                     hidden="@(row.Kind != RecipeReferenceKinds.Recipe && row.Kind != RecipeReferenceKinds.Article)">
 
                     <input type="hidden"
                            name="@(prefix + ".RecipeId")"
                            data-reference-field="RecipeId"
                            value="@row.RecipeId" />
 
+                    <input type="hidden"
+                           name="@(prefix + ".ArticleId")"
+                           data-reference-field="ArticleId"
+                           value="@row.ArticleId" />
+
                     <label class="rre-field">
-                        <span>Søg efter en opskrift</span>
+                        <span data-reference-search-label>@(row.Kind == RecipeReferenceKinds.Article ? "Søg efter et blogindlæg" : "Søg efter en opskrift")</span>
                         <input type="search"
                                data-reference-search
                                maxlength="200"
                                autocomplete="off"
-                               placeholder="Søg efter opskrift..." />
+                               placeholder="@(row.Kind == RecipeReferenceKinds.Article ? "Søg efter blogindlæg..." : "Søg efter opskrift...")" />
                     </label>
 
                     <div data-reference-selected
@@ -252,6 +261,15 @@
             "invalid_order" =>
                 "Kontrollér rækkefølgen af referencerne.",
 
+            "invalid_article" =>
+                "Vælg et blogindlæg.",
+
+            "duplicate_article" =>
+                "Det samme blogindlæg kan kun vælges én gang.",
+
+            "article_not_found" =>
+                "Det valgte blogindlæg findes ikke længere.",
+
             "invalid_recipe" =>
                 "Vælg en opskrift.",
 
@@ -271,7 +289,7 @@
                 "Den valgte opskrift findes ikke længere.",
 
             "mixed_type" =>
-                "Vælg enten en opskrift eller et eksternt link.",
+                "Vælg enten en opskrift, et blogindlæg eller et eksternt link.",
 
             "invalid_url" =>
                 "Indtast et gyldigt HTTPS-link.",

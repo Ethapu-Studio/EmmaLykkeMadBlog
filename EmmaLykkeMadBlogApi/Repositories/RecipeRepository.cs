@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace EmmaLykkeMadBlog.Repositories;
 
 // Read-only queries. Only published recipes are ever returned.
-public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
+public class RecipeRepository(
+    EmmaLykkeMadDbContext db,
+    IBlogRepository blog) : IRecipeRepository
 {
     public async Task<IReadOnlyList<RecipeCardResponse>> GetLatestAsync(int count, CancellationToken ct) =>
         await db.Recipe
@@ -131,6 +133,17 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
                             reference.SortOrder))
                     .ToList(),
 
+                Articles = recipe.ArticleReferences
+                    .OrderBy(reference => reference.SortOrder)
+                    .ThenBy(reference => reference.ReferencedArticleId)
+                    .Take(RecipeReferenceRules.MaxReferences)
+                    .Select(reference => new
+                    {
+                        reference.ReferencedArticleId,
+                        reference.SortOrder
+                    })
+                    .ToList(),
+
                 External = recipe.ExternalReferences
                     .OrderBy(reference => reference.SortOrder)
                     .ThenBy(reference => reference.Id)
@@ -152,8 +165,43 @@ public class RecipeRepository(EmmaLykkeMadDbContext db) : IRecipeRepository
         if (source is null)
             return null;
 
+        var articleReferences =
+            new List<RecipeReferenceResponse>();
+
+        if (source.Articles.Count > 0)
+        {
+            var articleIds = source.Articles
+                .Select(reference => reference.ReferencedArticleId)
+                .Distinct()
+                .ToArray();
+
+            var publishedArticles =
+                await blog.GetPublicArticleReferencesAsync(
+                    articleIds,
+                    ct);
+
+            foreach (var association in source.Articles)
+            {
+                if (!publishedArticles.TryGetValue(
+                        association.ReferencedArticleId,
+                        out var article))
+                {
+                    continue;
+                }
+
+                if (article.Kind != RecipeReferenceKinds.Article)
+                    continue;
+
+                articleReferences.Add(article with
+                {
+                    SortOrder = association.SortOrder
+                });
+            }
+        }
+
         return source.Internal
             .Concat(source.External)
+            .Concat(articleReferences)
             .OrderBy(reference => reference.SortOrder)
             .ThenBy(reference => reference.Kind)
             .Take(RecipeReferenceRules.MaxReferences)

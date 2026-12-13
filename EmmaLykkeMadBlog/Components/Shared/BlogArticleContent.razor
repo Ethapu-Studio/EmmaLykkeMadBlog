@@ -1,0 +1,332 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+<div class="blog-content">
+
+    @foreach (var block in Blocks)
+    {
+        if (block?.Content is not { } content ||
+            content.Version != BlogRules.ContentVersion)
+        {
+            continue;
+        }
+
+        switch (block.Type)
+        {
+            case BlogBlockType.Text:
+                <div class="blog-block blog-block-text">
+                    <BlogRichText Paragraphs="@content.Paragraphs" />
+                </div>
+                break;
+
+            case BlogBlockType.Heading:
+                if (!string.IsNullOrWhiteSpace(content.Heading))
+                {
+                    if (content.HeadingLevel == 3)
+                    {
+                        <h3 class="blog-block blog-block-heading @AlignmentClass(content.Alignment)">
+                            @content.Heading
+                        </h3>
+                    }
+                    else
+                    {
+                        <h2 class="blog-block blog-block-heading @AlignmentClass(content.Alignment)">
+                            @content.Heading
+                        </h2>
+                    }
+                }
+                break;
+
+            case BlogBlockType.Image:
+                if (FirstImage(block) is { } image)
+                {
+                    <div class="blog-block blog-block-image @ImageWidthClass(content.ImageWidth)">
+                        <BlogArticleImage Image="@image"
+                                          Sizes="@SingleImageSizes(content.ImageWidth)" />
+                    </div>
+                }
+                break;
+
+            case BlogBlockType.TextAndImage:
+                if (FirstImage(block) is { } mixedImage)
+                {
+                    var imageFirst =
+                        content.ImagePosition == BlogImagePosition.Left;
+
+                    var layoutClass =
+                        MixedLayoutClass(content);
+
+                    var sizes =
+                        MixedImageSizes(content.ColumnRatio);
+
+                    <div class="blog-block blog-block-mixed @layoutClass">
+
+                        @if (imageFirst)
+                        {
+                            <div class="blog-mixed-image">
+                                <BlogArticleImage Image="@mixedImage"
+                                                  Sizes="@sizes" />
+                            </div>
+                        }
+
+                        <div class="blog-mixed-text">
+                            <BlogRichText Paragraphs="@content.Paragraphs" />
+                        </div>
+
+                        @if (!imageFirst)
+                        {
+                            <div class="blog-mixed-image">
+                                <BlogArticleImage Image="@mixedImage"
+                                                  Sizes="@sizes" />
+                            </div>
+                        }
+
+                    </div>
+                }
+                else
+                {
+                    <div class="blog-block blog-block-text">
+                        <BlogRichText Paragraphs="@content.Paragraphs" />
+                    </div>
+                }
+                break;
+
+            case BlogBlockType.Highlight:
+                <div class="blog-block blog-block-highlight">
+
+                    @if (!string.IsNullOrWhiteSpace(content.Heading))
+                    {
+                        <h3 class="@AlignmentClass(content.Alignment)">
+                            @content.Heading
+                        </h3>
+                    }
+
+                    <BlogRichText Paragraphs="@content.Paragraphs" />
+
+                </div>
+                break;
+
+            case BlogBlockType.Table:
+                if (content.Table is { } table &&
+                    table.Headers is { Count: > 0 } &&
+                    table.Rows is { Count: > 0 })
+                {
+                    <div class="blog-block blog-block-table">
+
+                        <div class="blog-table-scroll"
+                             role="region"
+                             aria-label="@TableLabel(table)"
+                             tabindex="0">
+
+                            <table>
+
+                                @if (!string.IsNullOrWhiteSpace(table.Caption))
+                                {
+                                    <caption>@table.Caption</caption>
+                                }
+
+                                <thead>
+                                    <tr>
+                                        @foreach (var header in table.Headers)
+                                        {
+                                            <th scope="col">@header</th>
+                                        }
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    @foreach (var row in table.Rows)
+                                    {
+                                        if (row is null ||
+                                            row.Count != table.Headers.Count)
+                                        {
+                                            continue;
+                                        }
+
+                                        <tr>
+                                            @foreach (var cell in row)
+                                            {
+                                                <td>@cell</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    </div>
+                }
+                break;
+
+            case BlogBlockType.Sources:
+                if (content.Sources is { Count: > 0 })
+                {
+                    <section class="blog-block blog-block-sources">
+
+                        <h2>
+                            @(string.IsNullOrWhiteSpace(content.Heading)
+                                ? "Kilder"
+                                : content.Heading)
+                        </h2>
+
+                        <ol>
+                            @foreach (var source in content.Sources)
+                            {
+                                if (source is null)
+                                    continue;
+
+                                <li>
+                                    @if (BlogContentValidator.IsSafeLink(source.Url))
+                                    {
+                                        <a href="@source.Url"
+                                           rel="noopener noreferrer">
+                                            @source.Title
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span>@source.Title</span>
+                                    }
+
+                                    @if (SourceDetails(source) is { Length: > 0 } details)
+                                    {
+                                        <span class="blog-source-details">
+                                            @details
+                                        </span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+
+                    </section>
+                }
+                break;
+
+            case BlogBlockType.Divider:
+                <hr class="blog-block blog-block-divider" />
+                break;
+
+            case BlogBlockType.Gallery:
+                @* Legacy compatibility only. No gallery creation. *@
+                foreach (var legacyImage in ValidImages(block))
+                {
+                    <div class="blog-block blog-block-image">
+                        <BlogArticleImage Image="@legacyImage" />
+                    </div>
+                }
+                break;
+
+            case BlogBlockType.Recipe:
+            case BlogBlockType.Article:
+                if (block.Reference is { } reference)
+                {
+                    <div class="blog-block blog-block-reference">
+                        <BlogReferenceCard Reference="@reference"
+                                           BlockType="@block.Type" />
+                    </div>
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<BlogBlockResponse> Blocks { get; set; } =
+        Array.Empty<BlogBlockResponse>();
+
+    private static IEnumerable<BlogImageResponse> ValidImages(
+        BlogBlockResponse block) =>
+        (block.Images ?? Array.Empty<BlogImageResponse>())
+            .Where(image =>
+                image is not null &&
+                Enum.IsDefined(image.Format) &&
+                BlogMediaUrls.IsValid(image.ImagePath));
+
+    private static BlogImageResponse? FirstImage(
+        BlogBlockResponse block) =>
+        ValidImages(block).FirstOrDefault();
+
+    private static string AlignmentClass(
+        BlogTextAlignment alignment) =>
+        alignment switch
+        {
+            BlogTextAlignment.Center => "blog-align-center",
+            BlogTextAlignment.Right => "blog-align-right",
+            _ => "blog-align-left"
+        };
+
+    private static string ImageWidthClass(
+        BlogImageWidth width) =>
+        width == BlogImageWidth.Centered
+            ? "blog-image-centered"
+            : "blog-image-full";
+
+    private static string SingleImageSizes(
+        BlogImageWidth width) =>
+        width == BlogImageWidth.Centered
+            ? "(max-width: 760px) 100vw, 512px"
+            : "(max-width: 760px) 100vw, 768px";
+
+    private static string MixedLayoutClass(
+        BlogBlockContent content)
+    {
+        var position =
+            content.ImagePosition == BlogImagePosition.Left
+                ? "blog-image-left"
+                : "blog-image-right";
+
+        var ratio = content.ColumnRatio switch
+        {
+            BlogColumnRatio.ImageNarrow => "blog-image-narrow",
+            BlogColumnRatio.ImageWide => "blog-image-wide",
+            _ => "blog-image-equal"
+        };
+
+        return position + " " + ratio;
+    }
+
+    private static string MixedImageSizes(
+        BlogColumnRatio ratio) =>
+        ratio switch
+        {
+            BlogColumnRatio.ImageNarrow =>
+                "(max-width: 640px) 100vw, 256px",
+
+            BlogColumnRatio.ImageWide =>
+                "(max-width: 640px) 100vw, 512px",
+
+            _ =>
+                "(max-width: 640px) 100vw, 384px"
+        };
+
+    private static string TableLabel(BlogTable table) =>
+        string.IsNullOrWhiteSpace(table.Caption)
+            ? "Tabel"
+            : table.Caption;
+
+    private static string SourceDetails(BlogSource source)
+    {
+        var parts = new List<string>(3);
+
+        if (!string.IsNullOrWhiteSpace(source.Author))
+            parts.Add(source.Author);
+
+        if (!string.IsNullOrWhiteSpace(source.Publication))
+            parts.Add(source.Publication);
+
+        if (source.Year is int year &&
+            year is >= 1 and <= 9999)
+        {
+            parts.Add(year.ToString(
+                System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return string.Join(" · ", parts);
+    }
+}

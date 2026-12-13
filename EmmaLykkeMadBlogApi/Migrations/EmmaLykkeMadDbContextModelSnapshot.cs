@@ -619,6 +619,32 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("recipe");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeArticleReference", b =>
+                {
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<int>("ReferencedArticleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("referenced_article_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("RecipeId", "ReferencedArticleId");
+
+                    b.HasIndex("ReferencedArticleId");
+
+                    b.HasIndex("RecipeId", "SortOrder");
+
+                    b.ToTable("recipe_article_reference", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recipe_article_reference_sort_order", "sort_order >= 0");
+                        });
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeExternalReference", b =>
                 {
                     b.Property<int>("Id")
@@ -1209,6 +1235,25 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeArticleReference", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany("ArticleReferences")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", "ReferencedArticle")
+                        .WithMany()
+                        .HasForeignKey("ReferencedArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("ReferencedArticle");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeExternalReference", b =>
                 {
                     b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
@@ -1377,6 +1422,8 @@ namespace EmmaLykkeMadBlogApi.Migrations
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", b =>
                 {
+                    b.Navigation("ArticleReferences");
+
                     b.Navigation("ExternalReferences");
 
                     b.Navigation("Images");

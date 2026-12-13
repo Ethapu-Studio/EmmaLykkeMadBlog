@@ -27,6 +27,7 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
         public virtual DbSet<RecipeTag> RecipeTag { get; set; } = null!;
         public virtual DbSet<RecipeReference> RecipeReference { get; set; } = null!;
         public virtual DbSet<RecipeExternalReference> RecipeExternalReference { get; set; } = null!;
+        public virtual DbSet<RecipeArticleReference> RecipeArticleReference { get; set; } = null!;
         public virtual DbSet<RecipeIngredient> RecipeIngredient { get; set; } = null!;
         public virtual DbSet<RecipeStep> RecipeStep { get; set; } = null!;
         public virtual DbSet<RecipeViewDaily> RecipeViewDaily { get; set; } = null!;
@@ -232,6 +233,41 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
                 reference.SortOrder
             })
             .IsUnique();
+        });
+
+        modelBuilder.Entity<RecipeArticleReference>(entity =>
+        {
+            entity.ToTable("recipe_article_reference", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_recipe_article_reference_sort_order",
+                    "sort_order >= 0");
+            });
+
+            entity.HasKey(reference => new
+            {
+                reference.RecipeId,
+                reference.ReferencedArticleId
+            });
+
+            entity.HasOne(reference => reference.Recipe)
+                .WithMany(recipe => recipe.ArticleReferences)
+                .HasForeignKey(reference => reference.RecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(reference => reference.ReferencedArticle)
+                .WithMany()
+                .HasForeignKey(reference => reference.ReferencedArticleId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(reference =>
+                reference.ReferencedArticleId);
+
+            entity.HasIndex(reference => new
+            {
+                reference.RecipeId,
+                reference.SortOrder
+            });
         });
 
         modelBuilder.Entity<RecipeReference>(entity =>

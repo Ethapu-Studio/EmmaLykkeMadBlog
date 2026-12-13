@@ -163,53 +163,6 @@ public sealed class AdminBlogImageService(
         }
     }
 
-    public async Task<AdminBlogImageLibraryResponse>
-        GetLibraryAsync(
-            int page,
-            int pageSize,
-            CancellationToken ct)
-    {
-        page = Math.Clamp(
-            page,
-            1,
-            BlogImageLibraryRules.MaxPage);
-
-        pageSize = Math.Clamp(
-            pageSize,
-            1,
-            BlogImageLibraryRules.MaxPageSize);
-
-        var query =
-            db.BlogImageSource.AsNoTracking();
-
-        var count = await query.CountAsync(ct);
-
-        var totalPages = count == 0
-            ? 0
-            : (int)Math.Ceiling(
-                count / (double)pageSize);
-
-        var items = await query
-            .OrderByDescending(s => s.CreatedAt)
-            .ThenBy(s => s.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(s =>
-                new AdminBlogImageSourceResponse(
-                    s.Id,
-                    s.Width,
-                    s.Height,
-                    s.CreatedAt))
-            .ToListAsync(ct);
-
-        return new AdminBlogImageLibraryResponse(
-            items,
-            count,
-            page,
-            pageSize,
-            totalPages);
-    }
-
     public async Task<AdminBlogImageReadResult>
         GetSourceAsync(
             Guid sourceId,

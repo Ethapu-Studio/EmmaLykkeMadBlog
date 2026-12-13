@@ -75,6 +75,7 @@ public static class AdminRecipeFormMapper
         }
 
         var recipeIds = new HashSet<int>();
+        var articleIds = new HashSet<int>();
 
         var externalUrls = new HashSet<string>(
             StringComparer.Ordinal);
@@ -110,6 +111,55 @@ public static class AdminRecipeFormMapper
             if (row is null)
             {
                 errors[key] = ["invalid"];
+                continue;
+            }
+
+            // Article IDs belong only to article references.
+            // Reject manipulated rows rather than ignoring
+            // an unexpected article identity.
+            if (row.Kind != RecipeReferenceKinds.Article &&
+                !string.IsNullOrWhiteSpace(row.ArticleId))
+            {
+                errors[key] = ["mixed_type"];
+                continue;
+            }
+
+            // ---------- Internal blog article ----------
+
+            if (row.Kind == RecipeReferenceKinds.Article)
+            {
+                if (!int.TryParse(
+                        row.ArticleId,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var articleId) ||
+                    articleId <= 0)
+                {
+                    errors[key] = ["invalid_article"];
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(row.RecipeId) ||
+                    !string.IsNullOrWhiteSpace(row.Url) ||
+                    !string.IsNullOrWhiteSpace(row.Title) ||
+                    !string.IsNullOrWhiteSpace(
+                        row.DurationMinutes))
+                {
+                    errors[key] = ["mixed_type"];
+                    continue;
+                }
+
+                if (!articleIds.Add(articleId))
+                {
+                    errors[key] = ["duplicate_article"];
+                    continue;
+                }
+
+                result.Add(new AdminRecipeReferenceRequest
+                {
+                    ArticleId = articleId
+                });
+
                 continue;
             }
 
@@ -356,6 +406,13 @@ public static class AdminRecipeFormMapper
                         RecipeId = reference.RecipeId.Value
                             .ToString(CultureInfo.InvariantCulture)
                     }
+                    : reference.ArticleId.HasValue
+                        ? new AdminRecipeReferenceRow
+                        {
+                            Kind = RecipeReferenceKinds.Article,
+                            ArticleId = reference.ArticleId.Value
+                                .ToString(CultureInfo.InvariantCulture)
+                        }
                     : new AdminRecipeReferenceRow
                     {
                         Kind = RecipeReferenceKinds.External,

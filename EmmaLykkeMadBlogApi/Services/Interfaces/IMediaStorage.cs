@@ -33,4 +33,33 @@ public interface IMediaStorage
             Guid sourceImageId,
             ImageCrop crop,
             CancellationToken ct);
+
+
+    // Generated blog photographs remain outside the
+    // static public media directory. Public access must
+    // be authorized against a published revision.
+
+    Task<string> SaveBlogRenderedImageAsync(
+        byte[] main,
+        byte[] thumbnail,
+        CancellationToken ct);
+
+    Task<byte[]?> ReadBlogRenderedImageAsync(
+        string relativePath,
+        bool thumbnail,
+        CancellationToken ct);
+
+    bool BlogRenderedImageExists(
+        string relativePath);
+
+    void DeleteBlogRenderedImage(
+        string relativePath);
+
+
+    // Reconcile only the dedicated generated blog
+    // image directory. Never scan shared originals.
+    int ReconcileBlogRenderedImages(
+        IReadOnlySet<string> referencedPaths,
+        DateTime olderThanUtc,
+        CancellationToken ct);
 }

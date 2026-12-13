@@ -20,4 +20,12 @@ public interface IBlogApiClient
 
     Task<ApiResponse<IReadOnlyList<BlogCategoryResponse>>>
         GetCategoriesAsync(CancellationToken ct);
+
+
+    // The caller owns and disposes the response.
+    // No browser authentication token is required
+    // for currently published media.
+    Task<HttpResponseMessage> OpenPublishedImageAsync(
+        string imageId,
+        CancellationToken ct);
 }

@@ -1,0 +1,129 @@
+@using System.Globalization
+@using EmmaLykkeMadBlog.Utility.Models
+
+<article class="blog-card @(Featured ? "blog-card-featured" : "")">
+
+    <a class="blog-card-link"
+       href="@ArticleUrl"
+       aria-label="@Article.Title">
+
+        <div class="blog-card-media @CoverFormatClass">
+
+            @if (Cover is { } image &&
+                 BlogMediaUrls.Main(image.ImagePath) is { } mainUrl &&
+                 BlogMediaUrls.Thumb(image.ImagePath) is { } thumbUrl)
+            {
+                var dimensions =
+                    BlogImageSpec.GetDimensions(image.Format);
+
+                var thumbnail =
+                    BlogImageSpec.GetThumbnailDimensions(
+                        image.Format);
+
+                var srcset =
+                    $"{thumbUrl} {thumbnail.Width}w, " +
+                    $"{mainUrl} {dimensions.Width}w";
+
+                <img src="@thumbUrl"
+                     srcset="@srcset"
+                     sizes="@ImageSizes"
+                     alt="@image.ImageAlt"
+                     width="@dimensions.Width"
+                     height="@dimensions.Height"
+                     loading="@(Featured ? "eager" : "lazy")"
+                     fetchpriority="@(Featured ? "high" : "auto")"
+                     decoding="async" />
+            }
+            else
+            {
+                <div class="blog-card-placeholder"
+                     aria-hidden="true">
+                </div>
+            }
+
+        </div>
+
+        <div class="blog-card-copy">
+
+            @if (!string.IsNullOrWhiteSpace(Article.CategoryName))
+            {
+                <p class="blog-card-category">
+                    @Article.CategoryName
+                </p>
+            }
+
+            <h3>@Article.Title</h3>
+
+            @if (!string.IsNullOrWhiteSpace(
+                    Article.ShortDescription))
+            {
+                <p class="blog-card-description">
+                    @Article.ShortDescription
+                </p>
+            }
+
+            <div class="blog-card-meta">
+
+                <time datetime="@PublicationDateAttribute">
+                    @PublicationDateText
+                </time>
+
+                <span aria-hidden="true">·</span>
+
+                <span>@Article.ReadingMinutes min. læsetid</span>
+
+            </div>
+
+            <span class="blog-card-read-more"
+                  aria-hidden="true">
+                Læs blogindlæg →
+            </span>
+
+        </div>
+    </a>
+</article>
+
+@code {
+    private static readonly CultureInfo Danish =
+        CultureInfo.GetCultureInfo("da-DK");
+
+    [Parameter, EditorRequired]
+    public BlogArticleCardResponse Article { get; set; } = default!;
+
+    [Parameter]
+    public bool Featured { get; set; }
+
+    private BlogImageResponse? Cover =>
+        Article.CoverImage is { } image &&
+        Enum.IsDefined(image.Format)
+            ? image
+            : null;
+
+    private string CoverFormatClass =>
+        Cover?.Format switch
+        {
+            BlogImageFormat.Wide => "blog-card-media-wide",
+            BlogImageFormat.Square => "blog-card-media-square",
+            BlogImageFormat.Portrait => "blog-card-media-portrait",
+            _ => "blog-card-media-landscape"
+        };
+
+    private string ArticleUrl =>
+        "/blog/" + Uri.EscapeDataString(Article.Slug);
+
+    private string ImageSizes =>
+        Featured
+            ? "(max-width: 700px) 100vw, 50vw"
+            : "(max-width: 600px) 100vw, " +
+              "(max-width: 950px) 50vw, 33vw";
+
+    private string PublicationDateAttribute =>
+        Article.PublishedAt.ToString(
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture);
+
+    private string PublicationDateText =>
+        Article.PublishedAt.ToString(
+            "d. MMMM yyyy",
+            Danish);
+}

@@ -15,7 +15,7 @@ namespace EmmaLykkeMadBlog.Services;
 // All rules for what an admin may save live here. The form and the controller trust nothing and check nothing.
 // Errors are codes keyed by field (e.g. "Ingredients[2].Unit"), so the page chooses the wording.
 public class AdminRecipeService(
-    IAdminRecipeRepository recipes, IMediaStorage media, IMemoryCache cache, TimeProvider clock,
+    IAdminRecipeRepository recipes, IBlogRepository blog, IMediaStorage media, IMemoryCache cache, TimeProvider clock,
     ILogger<AdminRecipeService> logger) : IAdminRecipeService
 {
     private const int MaxIngredients = 60;
@@ -348,6 +348,7 @@ public class AdminRecipeService(
         }
 
         var recipeIds = new HashSet<int>();
+        var articleIds = new HashSet<int>();
 
         var externalUrls = new HashSet<string>(
             StringComparer.Ordinal);
@@ -362,6 +363,35 @@ public class AdminRecipeService(
             if (item is null)
             {
                 AddError(errors, key, "invalid");
+                continue;
+            }
+
+            // ---------- Internal blog article ----------
+
+            if (item.ArticleId is int articleId)
+            {
+                if (articleId <= 0)
+                {
+                    AddError(errors, key, "invalid_article");
+                    continue;
+                }
+
+                // An internal article must be identified only
+                // by its stable article ID.
+                if (item.RecipeId.HasValue ||
+                    !string.IsNullOrWhiteSpace(item.Url) ||
+                    !string.IsNullOrWhiteSpace(item.Title) ||
+                    item.DurationMinutes.HasValue)
+                {
+                    AddError(errors, key, "mixed_type");
+                    continue;
+                }
+
+                if (!articleIds.Add(articleId))
+                {
+                    AddError(errors, key, "duplicate_article");
+                }
+
                 continue;
             }
 
@@ -457,6 +487,35 @@ public class AdminRecipeService(
             }
         }
 
+        if (articleIds.Count > 0)
+        {
+            // Draft articles may be selected by administrators.
+            // Public retrieval enforces publication visibility.
+            var existingArticleIds =
+                await blog.GetExistingArticleIdsAsync(
+                    articleIds,
+                    publishedOnly: false,
+                    ct: ct);
+
+            var existingArticles =
+                existingArticleIds.ToHashSet();
+
+            for (var index = 0;
+                 index < requested.Count;
+                 index++)
+            {
+                if (requested[index]?.ArticleId is int articleId &&
+                    articleIds.Contains(articleId) &&
+                    !existingArticles.Contains(articleId))
+                {
+                    AddError(
+                        errors,
+                        $"References[{index}]",
+                        "article_not_found");
+                }
+            }
+        }
+
         if (recipeIds.Count == 0)
             return;
 
@@ -548,10 +607,25 @@ public class AdminRecipeService(
         // Reusing an existing slot avoids temporary
         // unique-index conflicts when rows are reordered.
 
+        var selectedArticleIds = requested
+            .Where(item => item.ArticleId.HasValue)
+            .Select(item => item.ArticleId!.Value)
+            .ToHashSet();
+
+        // Remove associations only, never referenced articles.
+        recipe.ArticleReferences.RemoveAll(reference =>
+            !selectedArticleIds.Contains(
+                reference.ReferencedArticleId));
+
+        var retainedArticles =
+            recipe.ArticleReferences.ToDictionary(
+                reference => reference.ReferencedArticleId);
+
         var externalSlots = Enumerable
             .Range(0, requested.Count)
             .Where(index =>
-                !requested[index].RecipeId.HasValue)
+                !requested[index].RecipeId.HasValue &&
+                !requested[index].ArticleId.HasValue)
             .ToHashSet();
 
         recipe.ExternalReferences.RemoveAll(reference =>
@@ -582,6 +656,28 @@ public class AdminRecipeService(
                         {
                             Recipe = recipe,
                             ReferencedRecipeId = recipeId,
+                            SortOrder = index
+                        });
+                }
+
+                continue;
+            }
+
+            if (item.ArticleId is int articleId)
+            {
+                if (retainedArticles.TryGetValue(
+                        articleId,
+                        out var existingArticle))
+                {
+                    existingArticle.SortOrder = index;
+                }
+                else
+                {
+                    recipe.ArticleReferences.Add(
+                        new RecipeArticleReference
+                        {
+                            Recipe = recipe,
+                            ReferencedArticleId = articleId,
                             SortOrder = index
                         });
                 }
@@ -629,6 +725,14 @@ public class AdminRecipeService(
                     RecipeId = reference.ReferencedRecipeId
                 }));
 
+        var articleItems = recipe.ArticleReferences
+            .Select(reference => (
+                SortOrder: reference.SortOrder,
+                Item: new AdminRecipeReferenceRequest
+                {
+                    ArticleId = reference.ReferencedArticleId
+                }));
+
         var externalItems = recipe.ExternalReferences
             .Select(reference => (
                 SortOrder: reference.SortOrder,
@@ -641,6 +745,7 @@ public class AdminRecipeService(
 
         return internalItems
             .Concat(externalItems)
+            .Concat(articleItems)
             .OrderBy(reference => reference.SortOrder)
             .ThenBy(reference => reference.Item.RecipeId ?? 0)
             .Select(reference => reference.Item)

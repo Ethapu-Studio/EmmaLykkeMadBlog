@@ -54,38 +54,6 @@ public sealed class AdminBlogImagesController(
         return Ok(result.Source);
     }
 
-    [HttpGet("sources")]
-    public async Task<IActionResult> GetLibrary(
-        CancellationToken ct,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize =
-            BlogImageLibraryRules.DefaultPageSize)
-    {
-        ProtectResponse();
-
-        if (!TryGetAdminId(out _))
-        {
-            return Unauthorized();
-        }
-
-        if (page < 1 ||
-            page > BlogImageLibraryRules.MaxPage ||
-            pageSize < 1 ||
-            pageSize > BlogImageLibraryRules.MaxPageSize)
-        {
-            return BadRequest(new
-            {
-                code = "invalid"
-            });
-        }
-
-        return Ok(
-            await images.GetLibraryAsync(
-                page,
-                pageSize,
-                ct));
-    }
-
     [HttpGet("sources/{sourceId:guid}")]
     public async Task<IActionResult> GetSource(
         Guid sourceId,

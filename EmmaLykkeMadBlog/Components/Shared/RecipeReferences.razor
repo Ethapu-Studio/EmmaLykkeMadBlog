@@ -13,6 +13,7 @@
 
                 var destination = Destination(reference);
                 var platform = Platform(reference);
+                var thumbnail = ThumbnailUrl(reference);
 
                 <li class="rr-item">
                     <a class="rr-link"
@@ -20,7 +21,7 @@
                        target="@(external ? "_blank" : null)"
                        rel="@(external ? "noopener noreferrer" : null)">
 
-                        <div class="rr-thumbnail"
+                        <div class="rr-thumbnail @(reference.Kind == RecipeReferenceKinds.Article ? "rr-thumbnail-article" : "")"
                              aria-hidden="true">
 
                             @if (external)
@@ -28,9 +29,9 @@
                                 <ReferencePlatformIcon
                                     Platform="@platform" />
                             }
-                            else if (!string.IsNullOrWhiteSpace(reference.ImagePath))
+                            else if (thumbnail is not null)
                             {
-                                <img src="@MediaUrls.Thumb(reference.ImagePath)"
+                                <img src="@thumbnail"
                                      alt=""
                                      width="80"
                                      height="60"
@@ -59,7 +60,7 @@
                             </span>
 
                             <span class="rr-meta">
-                                @TypeLabel(reference) · @reference.DurationMinutes min
+                                @TypeLabel(reference) · @reference.DurationMinutes @(reference.Kind == RecipeReferenceKinds.Article ? "min. læsetid" : "min.")
                             </span>
                         </div>
 
@@ -162,9 +163,51 @@
             return ExternalUri(reference)?.AbsoluteUri;
         }
 
-        // Future internal guide references will be added
-        // when their public routes exist in Stage 8.
+        if (reference.Kind == RecipeReferenceKinds.Article)
+        {
+            var slug = reference.Slug;
+
+            if (string.IsNullOrWhiteSpace(slug) ||
+                slug.Length > 200 ||
+                slug is "." or ".." ||
+                slug.Any(c =>
+                    char.IsControl(c) ||
+                    char.IsWhiteSpace(c) ||
+                    c is '/' or '\\' or '?' or '#' or '%'))
+            {
+                return null;
+            }
+
+            return "/blog/" + Uri.EscapeDataString(slug);
+        }
+
         return null;
+    }
+
+    private static string? ThumbnailUrl(
+        RecipeReferenceResponse reference)
+    {
+        if (reference.Kind == RecipeReferenceKinds.Article)
+        {
+            return BlogMediaUrls.Thumb(reference.ImagePath);
+        }
+
+        if (reference.Kind != RecipeReferenceKinds.Recipe ||
+            string.IsNullOrWhiteSpace(reference.ImagePath))
+        {
+            return null;
+        }
+
+        // Blog photographs must never be routed through
+        // the ordinary public recipe media directory.
+        if (reference.ImagePath.StartsWith(
+                BlogMediaUrls.StoragePrefix,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return MediaUrls.Thumb(reference.ImagePath);
     }
 
     private static bool IsDomain(
@@ -219,6 +262,9 @@
     {
         if (reference.Kind == RecipeReferenceKinds.Recipe)
             return "Opskrift";
+
+        if (reference.Kind == RecipeReferenceKinds.Article)
+            return "Blogindlæg";
 
         return Platform(reference) switch
         {
@@ -280,6 +326,10 @@
         height: 100%;
         object-fit: cover;
         transition: transform 180ms ease;
+    }
+
+    .recipe-page .rr-thumbnail-article img {
+        object-fit: contain;
     }
 
     .recipe-page .rr-placeholder {

@@ -16,6 +16,13 @@ public static class BlogEndpoints
     public static void MapBlogEndpoints(
         this WebApplication app)
     {
+        // Public blog photographs are delivered separately
+        // from the administrator's private image transfers.
+        app.MapGet(
+                "/blog-media/{imageId}",
+                GetPublishedBlogImageAsync)
+            .AllowAnonymous();
+
         var group = app.MapGroup("/admin/blog-data")
             .RequireAuthorization(
                 policy => policy.RequireRole("Admin"))
@@ -31,9 +38,6 @@ public static class BlogEndpoints
                 new RequestSizeLimitAttribute(
                     ImageCropSpec.MaxUploadBytes));
 
-        group.MapGet(
-            "/images/sources",
-            ListBlogImagesAsync);
 
         group.MapGet(
             "/images/sources/{sourceId:guid}",
@@ -1108,36 +1112,6 @@ public static class BlogEndpoints
         }
     }
 
-    private static async Task<IResult>
-        ListBlogImagesAsync(
-            HttpContext http,
-            IAdminBlogApiClient api,
-            CancellationToken ct,
-            int page = 1,
-            int pageSize =
-                BlogImageLibraryRules.DefaultPageSize)
-    {
-        if (page < 1 ||
-            page > BlogImageLibraryRules.MaxPage ||
-            pageSize < 1 ||
-            pageSize > BlogImageLibraryRules.MaxPageSize)
-        {
-            return BlogMediaError(
-                StatusCodes.Status400BadRequest,
-                "invalid");
-        }
-
-        var token =
-            await GetAccessTokenAsync(http);
-
-        return ToResult(
-            await api.GetImageLibraryAsync(
-                token,
-                page,
-                pageSize,
-                ct));
-    }
-
     private static Task<IResult>
         GetBlogImageSourceAsync(
             Guid sourceId,
@@ -1662,7 +1636,7 @@ public static class BlogEndpoints
                 "Du har ikke adgang. Log ind igen.",
 
             "upload_uncertain" =>
-                "Upload kunne ikke bekr\u00e6ftes. Kontroll\u00e9r Mine billeder, f\u00f8r du pr\u00f8ver igen.",
+                "Upload kunne ikke bekr\u00e6ftes. V\u00e6lg billedet igen, hvis det ikke blev tilf\u00f8jet.",
 
             "invalid" =>
                 "Foresp\u00f8rgslen er ugyldig.",
@@ -1674,5 +1648,271 @@ public static class BlogEndpoints
         return Results.Json(
             new { code, message },
             statusCode: status);
+    }
+
+
+    // ---------- Published blog media delivery ----------
+
+    private static readonly SemaphoreSlim
+        PublishedBlogMediaGate = new(8, 8);
+
+    private static readonly
+        System.Text.RegularExpressions.Regex
+        PublishedBlogImageIdShape = new(
+            @"\A[0-9a-f]{32}(?:-640)?\.webp\z",
+            System.Text.RegularExpressions
+                .RegexOptions.Compiled |
+            System.Text.RegularExpressions
+                .RegexOptions.CultureInvariant);
+
+    private const int MaxPublishedBlogMainBytes =
+        20 * 1024 * 1024;
+
+    private const int MaxPublishedBlogThumbnailBytes =
+        4 * 1024 * 1024;
+
+    private static async Task<IResult>
+        GetPublishedBlogImageAsync(
+            string imageId,
+            HttpContext http,
+            IBlogApiClient api,
+            CancellationToken ct)
+    {
+        var response = http.Response;
+
+        // A later request must recheck publication state.
+        // Do not expose private paths or cache draft images.
+        response.Headers["Cache-Control"] =
+            "no-store, max-age=0";
+
+        response.Headers["X-Content-Type-Options"] =
+            "nosniff";
+
+        response.Headers["Cross-Origin-Resource-Policy"] =
+            "same-origin";
+
+        response.Headers["Accept-Ranges"] =
+            "none";
+
+        if (string.IsNullOrEmpty(imageId) ||
+            !PublishedBlogImageIdShape.IsMatch(imageId))
+        {
+            return Results.NotFound();
+        }
+
+        if (!await PublishedBlogMediaGate.WaitAsync(0, ct))
+        {
+            response.Headers["Retry-After"] = "2";
+
+            return Results.StatusCode(
+                StatusCodes.Status429TooManyRequests);
+        }
+
+        try
+        {
+            using var timeout =
+                CancellationTokenSource
+                    .CreateLinkedTokenSource(ct);
+
+            // Covers both upstream retrieval and delivery
+            // to the visitor, including slow connections.
+            timeout.CancelAfter(
+                TimeSpan.FromMinutes(2));
+
+            using var upstream =
+                await api.OpenPublishedImageAsync(
+                    imageId,
+                    timeout.Token);
+
+            if (upstream.StatusCode ==
+                System.Net.HttpStatusCode.NotFound)
+            {
+                return Results.NotFound();
+            }
+
+            if (upstream.StatusCode ==
+                System.Net.HttpStatusCode.TooManyRequests)
+            {
+                response.Headers["Retry-After"] = "2";
+
+                return Results.StatusCode(
+                    StatusCodes.Status429TooManyRequests);
+            }
+
+            // Do not relay redirects, arbitrary bodies,
+            // cookies, authentication challenges or headers.
+            if (upstream.StatusCode !=
+                    System.Net.HttpStatusCode.OK ||
+                !string.Equals(
+                    upstream.Content.Headers.ContentType?.MediaType,
+                    "image/webp",
+                    StringComparison.OrdinalIgnoreCase) ||
+                upstream.Content.Headers.ContentEncoding.Count != 0)
+            {
+                return Results.StatusCode(
+                    StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var maximumBytes =
+                imageId.EndsWith(
+                    "-640.webp",
+                    StringComparison.Ordinal)
+                    ? MaxPublishedBlogThumbnailBytes
+                    : MaxPublishedBlogMainBytes;
+
+            var length =
+                upstream.Content.Headers.ContentLength;
+
+            if (length is null ||
+                length < 12 ||
+                length > maximumBytes)
+            {
+                return Results.StatusCode(
+                    StatusCodes.Status503ServiceUnavailable);
+            }
+
+            await using var source =
+                await upstream.Content.ReadAsStreamAsync(
+                    timeout.Token);
+
+            // Validate the WebP container before sending
+            // any photograph bytes to the browser.
+            var signature = new byte[12];
+
+            var signatureRead =
+                await source.ReadAtLeastAsync(
+                    signature.AsMemory(),
+                    signature.Length,
+                    false,
+                    timeout.Token);
+
+            if (signatureRead != signature.Length ||
+                signature[0] != (byte)'R' ||
+                signature[1] != (byte)'I' ||
+                signature[2] != (byte)'F' ||
+                signature[3] != (byte)'F' ||
+                signature[8] != (byte)'W' ||
+                signature[9] != (byte)'E' ||
+                signature[10] != (byte)'B' ||
+                signature[11] != (byte)'P')
+            {
+                return Results.StatusCode(
+                    StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var declaredLength =
+                (long)System.Buffers.Binary.BinaryPrimitives
+                    .ReadUInt32LittleEndian(
+                        signature.AsSpan(4, 4)) + 8;
+
+            if (declaredLength != length.Value ||
+                declaredLength > maximumBytes)
+            {
+                return Results.StatusCode(
+                    StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var buffer =
+                System.Buffers.ArrayPool<byte>
+                    .Shared.Rent(81920);
+
+            try
+            {
+                response.StatusCode =
+                    StatusCodes.Status200OK;
+
+                response.ContentType = "image/webp";
+
+                response.ContentLength =
+                    declaredLength;
+
+                await response.Body.WriteAsync(
+                    signature.AsMemory(),
+                    timeout.Token);
+
+                long transferred = signature.Length;
+
+                while (transferred < declaredLength)
+                {
+                    var remaining =
+                        declaredLength - transferred;
+
+                    var count = (int)Math.Min(
+                        buffer.Length,
+                        remaining);
+
+                    var read = await source.ReadAsync(
+                        buffer.AsMemory(0, count),
+                        timeout.Token);
+
+                    if (read == 0)
+                    {
+                        http.Abort();
+
+                        return Results.Empty;
+                    }
+
+                    await response.Body.WriteAsync(
+                        buffer.AsMemory(0, read),
+                        timeout.Token);
+
+                    transferred += read;
+                }
+
+                // Reject an inconsistent upstream body.
+                var unexpectedByte =
+                    await source.ReadAsync(
+                        buffer.AsMemory(0, 1),
+                        timeout.Token);
+
+                if (unexpectedByte != 0)
+                {
+                    http.Abort();
+
+                    return Results.Empty;
+                }
+
+                await response.Body.FlushAsync(
+                    timeout.Token);
+
+                return Results.Empty;
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>
+                    .Shared.Return(
+                        buffer,
+                        clearArray: true);
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException or
+            IOException or
+            InvalidOperationException or
+            ArgumentException or
+            OperationCanceledException)
+        {
+            if (response.HasStarted)
+            {
+                http.Abort();
+
+                return Results.Empty;
+            }
+
+            response.ContentLength = null;
+            response.ContentType = null;
+
+            return Results.StatusCode(
+                StatusCodes.Status503ServiceUnavailable);
+        }
+        finally
+        {
+            PublishedBlogMediaGate.Release();
+        }
     }
 }

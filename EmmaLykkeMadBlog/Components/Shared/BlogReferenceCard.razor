@@ -1,0 +1,139 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+@if (Reference is { } reference &&
+     Destination is { } destination &&
+     !string.IsNullOrWhiteSpace(reference.Title))
+{
+    <a class="blog-reference-card"
+       href="@destination">
+
+        @if (ThumbnailUrl is { } thumbnail)
+        {
+            <div class="blog-reference-media"
+                 aria-hidden="true">
+
+                <img src="@thumbnail"
+                     alt=""
+                     width="120"
+                     height="90"
+                     loading="lazy"
+                     decoding="async" />
+
+            </div>
+        }
+
+        <div class="blog-reference-copy">
+
+            <span class="blog-reference-kind">
+                @(IsArticle ? "Blogindlæg" : "Opskrift")
+            </span>
+
+            <span class="blog-reference-title">
+                @reference.Title
+            </span>
+
+            @if (reference.DurationMinutes > 0)
+            {
+                <span class="blog-reference-duration">
+                    @reference.DurationMinutes
+                    @(IsArticle ? "min. læsetid" : "min.")
+                </span>
+            }
+
+            <span class="blog-reference-action"
+                  aria-hidden="true">
+
+                @(IsArticle
+                    ? "Læs blogindlæg"
+                    : "Se opskrift")
+
+                →
+
+            </span>
+
+        </div>
+
+    </a>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public RecipeReferenceResponse Reference { get; set; }
+        = default!;
+
+    [Parameter, EditorRequired]
+    public BlogBlockType BlockType { get; set; }
+
+    private bool IsArticle =>
+        BlockType == BlogBlockType.Article;
+
+    private bool IsRecipe =>
+        BlockType == BlogBlockType.Recipe;
+
+    private bool ValidKind =>
+        (IsRecipe &&
+         Reference.Kind == RecipeReferenceKinds.Recipe) ||
+        (IsArticle &&
+         Reference.Kind == RecipeReferenceKinds.Article);
+
+    private string? Destination
+    {
+        get
+        {
+            if (Reference is null ||
+                !ValidKind ||
+                !ValidSlug(Reference.Slug))
+            {
+                return null;
+            }
+
+            var prefix = IsArticle
+                ? "/blog/"
+                : "/opskrift/";
+
+            return prefix +
+                Uri.EscapeDataString(Reference.Slug!);
+        }
+    }
+
+    private string? ThumbnailUrl
+    {
+        get
+        {
+            if (Reference is null ||
+                !ValidKind ||
+                string.IsNullOrWhiteSpace(
+                    Reference.ImagePath))
+            {
+                return null;
+            }
+
+            if (IsArticle)
+            {
+                return BlogMediaUrls.Thumb(
+                    Reference.ImagePath);
+            }
+
+            // Blog images must use the dedicated,
+            // publication-aware blog media endpoint.
+            if (Reference.ImagePath.StartsWith(
+                    BlogMediaUrls.StoragePrefix,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return MediaUrls.Thumb(
+                Reference.ImagePath);
+        }
+    }
+
+    private static bool ValidSlug(string? slug) =>
+        !string.IsNullOrWhiteSpace(slug) &&
+        slug.Length <= 200 &&
+        slug is not "." and not ".." &&
+        !slug.Any(c =>
+            char.IsControl(c) ||
+            char.IsWhiteSpace(c) ||
+            c is '/' or '\\' or '?' or '#' or '%');
+}

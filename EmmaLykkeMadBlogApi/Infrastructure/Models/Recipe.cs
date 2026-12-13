@@ -130,6 +130,9 @@ namespace EmmaLykkeMadBlog.Infrastructure.Models
         // External resources selected for the same reference section.
         public List<RecipeExternalReference> ExternalReferences { get; set; } = new();
 
+        // Blog articles selected for the same reference section.
+        public List<RecipeArticleReference> ArticleReferences { get; set; } = new();
+
         // Other recipes that reference this recipe.
         public List<RecipeReference> IncomingReferences { get; set; } = new();
     }

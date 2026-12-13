@@ -1,0 +1,51 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+@if (Image is { } image &&
+     Enum.IsDefined(image.Format) &&
+     BlogMediaUrls.Main(image.ImagePath) is { } mainUrl &&
+     BlogMediaUrls.Thumb(image.ImagePath) is { } thumbUrl)
+{
+    var dimensions =
+        BlogImageSpec.GetDimensions(image.Format);
+
+    var thumbnail =
+        BlogImageSpec.GetThumbnailDimensions(
+            image.Format);
+
+    var srcset =
+        $"{thumbUrl} {thumbnail.Width}w, " +
+        $"{mainUrl} {dimensions.Width}w";
+
+    <figure class="blog-article-image">
+
+        <img src="@mainUrl"
+             srcset="@srcset"
+             sizes="@Sizes"
+             alt="@image.ImageAlt"
+             width="@dimensions.Width"
+             height="@dimensions.Height"
+             loading="@(Priority ? "eager" : "lazy")"
+             fetchpriority="@(Priority ? "high" : "auto")"
+             decoding="async" />
+
+        @if (!string.IsNullOrWhiteSpace(image.Caption))
+        {
+            <figcaption>
+                @image.Caption
+            </figcaption>
+        }
+
+    </figure>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public BlogImageResponse Image { get; set; } = default!;
+
+    [Parameter]
+    public bool Priority { get; set; }
+
+    [Parameter]
+    public string Sizes { get; set; } =
+        "(max-width: 760px) 100vw, 768px";
+}

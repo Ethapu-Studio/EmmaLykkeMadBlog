@@ -118,12 +118,6 @@ public interface IAdminBlogApiClient
         long contentLength,
         CancellationToken ct);
 
-    Task<ApiResponse<AdminBlogImageLibraryResponse>>
-        GetImageLibraryAsync(
-            string accessToken,
-            int page,
-            int pageSize,
-            CancellationToken ct);
 
     // Caller owns the returned HTTP response.
     // Response bodies are consumed without buffering

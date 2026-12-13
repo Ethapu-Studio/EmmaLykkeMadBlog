@@ -165,6 +165,7 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.RecipeTags)
             .Include(r => r.References)
             .Include(r => r.ExternalReferences)
+            .Include(r => r.ArticleReferences)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     // Tracked, so changes (and removed ingredients and steps) are saved by SaveChangesAsync.
@@ -177,6 +178,7 @@ public class AdminRecipeRepository(EmmaLykkeMadDbContext db) : IAdminRecipeRepos
             .Include(r => r.RecipeTags)
             .Include(r => r.References)
             .Include(r => r.ExternalReferences)
+            .Include(r => r.ArticleReferences)
             .FirstOrDefaultAsync(r => r.Slug == slug, ct);
 
     public async Task<int> DeleteBySlugAsync(string slug, CancellationToken ct)

@@ -9,17 +9,3 @@ public sealed record AdminBlogImageSourceResponse(
     int Width,
     int Height,
     DateTime CreatedAt);
-
-public sealed record AdminBlogImageLibraryResponse(
-    IReadOnlyList<AdminBlogImageSourceResponse> Items,
-    int TotalCount,
-    int Page,
-    int PageSize,
-    int TotalPages);
-
-public static class BlogImageLibraryRules
-{
-    public const int DefaultPageSize = 20;
-    public const int MaxPageSize = 50;
-    public const int MaxPage = 10000;
-}

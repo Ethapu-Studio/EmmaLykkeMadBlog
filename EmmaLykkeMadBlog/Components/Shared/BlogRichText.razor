@@ -1,0 +1,97 @@
+@using EmmaLykkeMadBlog.Utility.Models
+
+<div class="blog-rich-text">
+
+    @foreach (var group in Groups)
+    {
+        switch (group.Type)
+        {
+            case BlogParagraphType.Bullet:
+                <ul>
+                    @foreach (var paragraph in group.Paragraphs)
+                    {
+                        <li class="@AlignmentClass(paragraph.Alignment)"><BlogTextRuns Runs="@paragraph.Runs" /></li>
+                    }
+                </ul>
+                break;
+
+            case BlogParagraphType.Numbered:
+                <ol>
+                    @foreach (var paragraph in group.Paragraphs)
+                    {
+                        <li class="@AlignmentClass(paragraph.Alignment)"><BlogTextRuns Runs="@paragraph.Runs" /></li>
+                    }
+                </ol>
+                break;
+
+            default:
+                foreach (var paragraph in group.Paragraphs)
+                {
+                    <p class="@AlignmentClass(paragraph.Alignment)"><BlogTextRuns Runs="@paragraph.Runs" /></p>
+                }
+                break;
+        }
+    }
+
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<BlogParagraph>? Paragraphs { get; set; }
+
+    private IReadOnlyList<ParagraphGroup> Groups =
+        Array.Empty<ParagraphGroup>();
+
+    private sealed record ParagraphGroup(
+        BlogParagraphType Type,
+        List<BlogParagraph> Paragraphs);
+
+    protected override void OnParametersSet()
+    {
+        var groups = new List<ParagraphGroup>();
+
+        ParagraphGroup? current = null;
+
+        foreach (var paragraph in
+            Paragraphs ?? Array.Empty<BlogParagraph>())
+        {
+            if (paragraph is null)
+                continue;
+
+            var type = paragraph.Type switch
+            {
+                BlogParagraphType.Bullet =>
+                    BlogParagraphType.Bullet,
+
+                BlogParagraphType.Numbered =>
+                    BlogParagraphType.Numbered,
+
+                _ =>
+                    BlogParagraphType.Paragraph
+            };
+
+            if (current is null ||
+                current.Type != type)
+            {
+                current = new ParagraphGroup(
+                    type,
+                    new List<BlogParagraph>());
+
+                groups.Add(current);
+            }
+
+            current.Paragraphs.Add(paragraph);
+        }
+
+        Groups = groups;
+    }
+
+    private static string AlignmentClass(
+        BlogTextAlignment alignment) =>
+        alignment switch
+        {
+            BlogTextAlignment.Center => "blog-align-center",
+            BlogTextAlignment.Right => "blog-align-right",
+            _ => "blog-align-left"
+        };
+}

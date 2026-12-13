@@ -1,0 +1,637 @@
+@page "/blog"
+@using System.Globalization
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@inject IBlogApiClient BlogApi
+@inject IHttpContextAccessor HttpContextAccessor
+
+<PageTitle>Blog – Emma Lykke</PageTitle>
+
+<HeadContent>
+    <meta name="description"
+          content="Læs blogindlæg og faglige guides om mad, kost og ernæring fra Emma Lykke, autoriseret klinisk diætist." />
+</HeadContent>
+
+<div class="blog-overview page-shell">
+
+    <header class="blog-intro">
+        <p class="blog-kicker">Mad, kost og ernæring</p>
+        <h1>Blog</h1>
+        <p>
+            Blogindlæg og faglige guides fra
+            Emma Lykke, autoriseret klinisk diætist.
+        </p>
+    </header>
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <div class="blog-admin-actions">
+                <a class="blog-admin-action"
+                   href="/admin/blog/ny">
+                    Tilføj blogindlæg
+                </a>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+
+    <form class="blog-search"
+          method="get"
+          action="/blog"
+          role="search"
+          aria-label="Søg i blogindlæg">
+
+        @if (!string.IsNullOrEmpty(ActiveCategory))
+        {
+            <input type="hidden"
+                   name="kategori"
+                   value="@ActiveCategory" />
+        }
+
+        <label for="blog-search-input">Søg i blogindlæg</label>
+
+        <div class="blog-search-row">
+            <input id="blog-search-input"
+                   type="search"
+                   name="soeg"
+                   value="@ActiveSearch"
+                   maxlength="200"
+                   placeholder="Hvad vil du læse om?" />
+
+            <button type="submit">Søg</button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(ActiveSearch))
+        {
+            <a class="blog-reset"
+               href="@BuildUrl(ActiveCategory, null, 1)">
+                Ryd søgning
+            </a>
+        }
+    </form>
+
+    @if (LoadError is not null)
+    {
+        <section class="blog-notice" role="status">
+            <p>@LoadError</p>
+            <a href="/blog">Tilbage til bloggen</a>
+        </section>
+    }
+    else if (Listing is { } listing)
+    {
+        @if (listing.Categories.Count > 0)
+        {
+            <nav class="blog-categories"
+                 aria-label="Blogkategorier">
+
+                <ul>
+                    <li>
+                        <a class="@CategoryClass(null)"
+                           aria-current="@CategoryCurrent(null)"
+                           href="@BuildUrl(null, ActiveSearch, 1)">
+                            Alle
+                        </a>
+                    </li>
+
+                    @foreach (var category in listing.Categories)
+                    {
+                        <li @key="category.Id">
+                            <a class="@CategoryClass(category.Slug)"
+                               aria-current="@CategoryCurrent(category.Slug)"
+                               href="@BuildUrl(category.Slug, ActiveSearch, 1)">
+                                @category.Name
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+
+        @if (listing.Featured is { } featured &&
+             listing.Page == 1 &&
+             string.IsNullOrEmpty(ActiveCategory) &&
+             string.IsNullOrEmpty(ActiveSearch))
+        {
+            <section class="blog-featured"
+                     aria-labelledby="blog-featured-title">
+
+                <h2 id="blog-featured-title">
+                    Fremhævet blogindlæg
+                </h2>
+
+                <BlogArticleCard Article="@featured"
+                                 Featured="true" />
+            </section>
+        }
+
+        <section class="blog-list"
+                 aria-labelledby="blog-list-title">
+
+            <div class="blog-list-heading">
+                <h2 id="blog-list-title">@ResultsHeading</h2>
+
+                <p class="blog-result-count">
+                    @ArticleCountText(listing.TotalCount)
+                </p>
+            </div>
+
+            @if (listing.Items.Count == 0)
+            {
+                <div class="blog-notice">
+                    @if (HasFilters)
+                    {
+                        <p>
+                            Der blev ikke fundet nogen blogindlæg,
+                            der matcher din søgning.
+                        </p>
+                        <a href="/blog">Se alle blogindlæg</a>
+                    }
+                    else
+                    {
+                        <p>
+                            Der er endnu ikke udgivet nogen
+                            blogindlæg.
+                        </p>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="blog-grid">
+                    @foreach (var article in listing.Items)
+                    {
+                        <BlogArticleCard @key="article.Id"
+                                         Article="@article" />
+                    }
+                </div>
+            }
+
+            @if (listing.TotalPages > 1)
+            {
+                <nav class="blog-pagination"
+                     aria-label="Sider med blogindlæg">
+
+                    @if (listing.Page > 1)
+                    {
+                        <a rel="prev"
+                           href="@BuildUrl(
+                               ActiveCategory,
+                               ActiveSearch,
+                               listing.Page - 1)">
+                            Forrige
+                        </a>
+                    }
+
+                    <span aria-current="page">
+                        Side @listing.Page af @listing.TotalPages
+                    </span>
+
+                    @if (listing.Page < listing.TotalPages &&
+                         listing.Page < MaxPage)
+                    {
+                        <a rel="next"
+                           href="@BuildUrl(
+                               ActiveCategory,
+                               ActiveSearch,
+                               listing.Page + 1)">
+                            Næste
+                        </a>
+                    }
+                </nav>
+            }
+        </section>
+    }
+    else
+    {
+        <p role="status">Henter blogindlæg...</p>
+    }
+</div>
+
+@code {
+    private const int PageSize = 12;
+    private const int MaxPage = 10000;
+
+    [SupplyParameterFromQuery(Name = "kategori")]
+    public string? Category { get; set; }
+
+    [SupplyParameterFromQuery(Name = "soeg")]
+    public string? Search { get; set; }
+
+    [SupplyParameterFromQuery(Name = "side")]
+    public string? PageQuery { get; set; }
+
+    private BlogArticleListResponse? Listing;
+
+    private string? ActiveCategory;
+    private string? ActiveSearch;
+    private string? LoadError;
+
+    private bool HasFilters =>
+        !string.IsNullOrEmpty(ActiveCategory) ||
+        !string.IsNullOrEmpty(ActiveSearch);
+
+    private string ResultsHeading
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(ActiveSearch))
+                return "Søgeresultater";
+
+            if (!string.IsNullOrEmpty(ActiveCategory))
+            {
+                return Listing?.Categories
+                    .FirstOrDefault(c =>
+                        string.Equals(
+                            c.Slug,
+                            ActiveCategory,
+                            StringComparison.OrdinalIgnoreCase))
+                    ?.Name ?? "Blogindlæg";
+            }
+
+            return "Seneste blogindlæg";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var http = HttpContextAccessor.HttpContext;
+
+        if (http is not null &&
+            !http.Response.HasStarted)
+        {
+            // The page can contain administrator-only controls.
+            // Publication-aware caching is addressed in Stage 8.9.
+            http.Response.Headers["Cache-Control"] =
+                "no-store, max-age=0";
+        }
+
+        Listing = null;
+        LoadError = null;
+
+        ActiveCategory = null;
+        ActiveSearch = null;
+
+        if (!ValidFilter(
+                Category,
+                BlogRules.MaxCategoryNameLength) ||
+            !ValidFilter(Search, 200))
+        {
+            LoadError =
+                "Søgningen indeholder ugyldige oplysninger.";
+
+            return;
+        }
+
+        ActiveCategory = NormalizeFilter(Category);
+        ActiveSearch = NormalizeFilter(Search);
+
+        var page = 1;
+
+        if (!string.IsNullOrWhiteSpace(PageQuery))
+        {
+            if (!int.TryParse(
+                    PageQuery,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out page) ||
+                page < 1 ||
+                page > MaxPage)
+            {
+                LoadError = "Det valgte sidenummer er ugyldigt.";
+                return;
+            }
+        }
+
+        var ct = HttpContextAccessor.HttpContext?
+            .RequestAborted ?? CancellationToken.None;
+
+        var result = await BlogApi.GetArticlesAsync(
+            ActiveCategory,
+            ActiveSearch,
+            page,
+            PageSize,
+            ct);
+
+        if (result.Status != ApiStatus.Ok ||
+            result.Value is null)
+        {
+            LoadError =
+                "Blogindlæggene kan ikke hentes lige nu. " +
+                "Prøv igen om lidt.";
+
+            return;
+        }
+
+        Listing = result.Value;
+    }
+
+    private static bool ValidFilter(
+        string? value,
+        int maximum) =>
+        value is null ||
+        (value.Length <= maximum &&
+         !value.Any(char.IsControl));
+
+    private static string? NormalizeFilter(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? null
+            : value.Trim();
+
+    private bool IsCurrentCategory(string? slug) =>
+        string.Equals(
+            ActiveCategory,
+            slug,
+            StringComparison.OrdinalIgnoreCase);
+
+    private string CategoryClass(string? slug) =>
+        IsCurrentCategory(slug)
+            ? "blog-category is-current"
+            : "blog-category";
+
+    private string? CategoryCurrent(string? slug) =>
+        IsCurrentCategory(slug)
+            ? "page"
+            : null;
+
+    private static string ArticleCountText(int count) =>
+        count == 1
+            ? "1 blogindlæg"
+            : $"{count} blogindlæg";
+
+    private static string BuildUrl(
+        string? category,
+        string? search,
+        int page)
+    {
+        var parameters = new List<string>(3);
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            parameters.Add(
+                "kategori=" + Uri.EscapeDataString(category));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            parameters.Add(
+                "soeg=" + Uri.EscapeDataString(search));
+        }
+
+        if (page > 1)
+        {
+            parameters.Add(
+                "side=" +
+                page.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return parameters.Count == 0
+            ? "/blog"
+            : "/blog?" + string.Join("&", parameters);
+    }
+}
+
+<style>
+    .blog-overview {
+        padding-bottom: var(--section-gap, 3rem);
+        overflow-wrap: anywhere;
+    }
+
+    .blog-intro {
+        max-width: 46rem;
+        margin: 0 auto clamp(2rem, 5vw, 3.5rem);
+        text-align: center;
+    }
+
+    .blog-intro h1 {
+        margin: .5rem 0 1rem;
+    }
+
+    .blog-intro > p:last-child {
+        max-width: 38rem;
+        margin-inline: auto;
+        line-height: 1.7;
+    }
+
+    .blog-kicker {
+        color: var(--color-primary);
+        font-size: .8rem;
+        font-weight: 600;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .blog-search {
+        max-width: 42rem;
+        margin: 0 auto 2rem;
+    }
+
+    .blog-search label {
+        display: block;
+        margin-bottom: .5rem;
+        font-weight: 600;
+    }
+
+    .blog-search-row {
+        display: flex;
+        align-items: stretch;
+        gap: .65rem;
+    }
+
+    .blog-search input[type="search"] {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        min-height: 46px;
+        padding: .65rem .85rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: inherit;
+        font: inherit;
+    }
+
+    .blog-search button,
+    .blog-pagination a {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 46px;
+        padding: .65rem 1.25rem;
+        border: 1px solid var(--color-primary);
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: var(--color-surface);
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .blog-reset {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--color-primary);
+    }
+
+    .blog-categories {
+        margin-bottom: clamp(2rem, 5vw, 3rem);
+    }
+
+    .blog-categories ul {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: .6rem;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    .blog-category {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: .5rem 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        color: var(--color-primary);
+        background: var(--color-surface);
+        text-decoration: none;
+    }
+
+    .blog-category.is-current {
+        border-color: var(--color-primary);
+        background: var(--color-primary);
+        color: var(--color-surface);
+        font-weight: 600;
+    }
+
+    .blog-featured {
+        margin-bottom: var(--section-gap, 3rem);
+    }
+
+    .blog-featured > h2 {
+        margin-bottom: 1.25rem;
+    }
+
+    .blog-list-heading {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: .5rem 1rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .blog-list-heading h2,
+    .blog-result-count {
+        margin: 0;
+    }
+
+    .blog-result-count {
+        font-size: .875rem;
+    }
+
+    .blog-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: clamp(1rem, 2.5vw, 2rem);
+    }
+
+    .blog-notice {
+        padding: 1.5rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+        text-align: center;
+    }
+
+    .blog-notice p:last-child {
+        margin-bottom: 0;
+    }
+
+    .blog-pagination {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 1rem;
+        margin-top: 2rem;
+    }
+
+    .blog-overview a:focus-visible,
+    .blog-overview button:focus-visible,
+    .blog-overview input:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    @@media (max-width: 950px) {
+        .blog-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 600px) {
+        .blog-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .blog-search-row {
+            gap: .5rem;
+        }
+
+        .blog-search button {
+            padding-inline: 1rem;
+        }
+
+        .blog-categories ul {
+            justify-content: flex-start;
+        }
+    }
+    .blog-overview .blog-admin-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .75rem;
+        margin: 0 0 1.5rem;
+    }
+
+    .blog-overview .blog-admin-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        max-width: 100%;
+        padding: .65rem 1rem;
+        border: 1px solid var(--color-primary);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font-size: .875rem;
+        font-weight: 600;
+        line-height: 1.4;
+        text-align: center;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-overview .blog-admin-action:hover {
+        background: var(--color-bg);
+        color: var(--color-primary);
+        text-decoration: underline;
+    }
+
+    .blog-overview .blog-admin-action:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    @@media (max-width: 600px) {
+        .blog-overview .blog-admin-actions {
+            justify-content: flex-start;
+        }
+    }
+</style>

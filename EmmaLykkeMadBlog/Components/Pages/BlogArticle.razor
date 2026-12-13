@@ -1,0 +1,542 @@
+@page "/blog/{Slug}"
+@using System.Globalization
+@using EmmaLykkeMadBlog.DTOs
+@using EmmaLykkeMadBlog.Components.Shared
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Http
+@inject IBlogApiClient BlogApi
+@inject IHttpContextAccessor HttpContextAccessor
+
+<PageTitle>@DocumentTitle</PageTitle>
+
+<HeadContent>
+    @if (Detail is { } metadata)
+    {
+        <meta name="description"
+              content="@metadata.Article.ShortDescription" />
+    }
+    else
+    {
+        <meta name="robots"
+              content="noindex, nofollow" />
+    }
+</HeadContent>
+
+<div class="blog-detail page-shell">
+
+    <nav class="blog-breadcrumb"
+         aria-label="Brødkrummesti">
+
+        <ol>
+            <li>
+                <a href="/">Forside</a>
+            </li>
+
+            <li>
+                <a href="/blog">Blog</a>
+            </li>
+
+            @if (Detail?.Article is { } current)
+            {
+                @if (!string.IsNullOrWhiteSpace(
+                        current.CategorySlug) &&
+                     !string.IsNullOrWhiteSpace(
+                        current.CategoryName))
+                {
+                    <li>
+                        <a href="@CategoryUrl(current.CategorySlug)">
+                            @current.CategoryName
+                        </a>
+                    </li>
+                }
+
+                <li aria-current="page">
+                    @current.Title
+                </li>
+            }
+        </ol>
+    </nav>
+
+    @if (Detail is { } detail)
+    {
+        var article = detail.Article;
+
+        <article class="blog-article">
+
+            <header class="blog-article-header">
+
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <div class="blog-admin-actions">
+                            <a class="blog-admin-action"
+                               href="@EditArticleUrl(article.Id)">
+                                Rediger blogindlæg
+                            </a>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+
+
+                @if (!string.IsNullOrWhiteSpace(
+                        article.CategoryName))
+                {
+                    <p class="blog-article-category">
+                        @article.CategoryName
+                    </p>
+                }
+
+                <h1>@article.Title</h1>
+
+                @if (!string.IsNullOrWhiteSpace(
+                        article.ShortDescription))
+                {
+                    <p class="blog-article-intro">
+                        @article.ShortDescription
+                    </p>
+                }
+
+                <div class="blog-article-byline">
+
+                    <p>
+                        Af
+                        <a href="/om-kontakt">
+                            Emma Lykke
+                        </a>
+                        <span class="blog-author-qualification">
+                            Autoriseret klinisk diætist
+                        </span>
+                    </p>
+
+                    <div class="blog-article-meta">
+
+                        <time datetime="@DateAttribute(
+                                            article.PublishedAt)">
+                            @DateText(article.PublishedAt)
+                        </time>
+
+                        <span aria-hidden="true">·</span>
+
+                        <span>
+                            @article.ReadingMinutes min. læsetid
+                        </span>
+
+                    </div>
+
+                </div>
+
+            </header>
+
+            @if (article.CoverImage is { } cover &&
+                 BlogMediaUrls.IsValid(cover.ImagePath) &&
+                 Enum.IsDefined(cover.Format))
+            {
+                <div class="blog-article-cover">
+
+                    <BlogArticleImage Image="@cover"
+                                      Priority="true"
+                                      Sizes="(max-width: 760px) 100vw, 960px" />
+
+                </div>
+            }
+
+            <div class="blog-article-body">
+
+                <BlogArticleContent Blocks="@detail.Blocks" />
+
+            </div>
+
+            <footer class="blog-article-footer">
+
+                <a href="/blog"
+                   class="blog-back-link">
+                    ← Tilbage til bloggen
+                </a>
+
+            </footer>
+
+        </article>
+    }
+    else if (IsMissing)
+    {
+        <section class="blog-detail-notice">
+
+            <h1>Blogindlægget blev ikke fundet</h1>
+
+            <p>
+                Blogindlægget findes ikke
+                eller er ikke længere tilgængeligt.
+            </p>
+
+            <a href="/blog"
+               class="blog-back-link">
+                Tilbage til bloggen
+            </a>
+
+        </section>
+    }
+    else if (LoadFailed)
+    {
+        <section class="blog-detail-notice">
+
+            <h1>Blogindlægget kan ikke hentes</h1>
+
+            <p>
+                Der er opstået en midlertidig fejl.
+                Prøv igen om lidt.
+            </p>
+
+            <a href="/blog"
+               class="blog-back-link">
+                Tilbage til bloggen
+            </a>
+
+        </section>
+    }
+    else
+    {
+        <p role="status">Henter blogindlæg...</p>
+    }
+
+</div>
+
+@code {
+    private static readonly CultureInfo Danish =
+        CultureInfo.GetCultureInfo("da-DK");
+
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    private BlogArticleDetailResponse? Detail;
+
+    private bool IsMissing;
+    private bool LoadFailed;
+
+    private string DocumentTitle =>
+        Detail is { } detail
+            ? detail.Article.Title + " – Emma Lykke"
+            : IsMissing
+                ? "Blogindlæg ikke fundet – Emma Lykke"
+                : LoadFailed
+                    ? "Blogindlæg ikke tilgængeligt – Emma Lykke"
+                    : "Blog – Emma Lykke";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Detail = null;
+        IsMissing = false;
+        LoadFailed = false;
+
+        var http = HttpContextAccessor.HttpContext;
+
+        if (http is not null &&
+            !http.Response.HasStarted)
+        {
+            // Publication-aware caching is introduced separately.
+            http.Response.Headers["Cache-Control"] =
+                "no-store, max-age=0";
+        }
+
+        if (string.IsNullOrWhiteSpace(Slug) ||
+            Slug.Length > BlogRules.MaxTitleLength ||
+            Slug.Any(char.IsControl) ||
+            Slug.Contains('/') ||
+            Slug.Contains('\\') ||
+            Slug is "." or "..")
+        {
+            IsMissing = true;
+
+            SetStatus(
+                http,
+                StatusCodes.Status404NotFound);
+
+            return;
+        }
+
+        var ct = http?.RequestAborted ??
+            CancellationToken.None;
+
+        var result = await BlogApi.GetDetailAsync(
+            Slug,
+            ct);
+
+        if (result.Status == ApiStatus.NotFound)
+        {
+            IsMissing = true;
+
+            SetStatus(
+                http,
+                StatusCodes.Status404NotFound);
+
+            return;
+        }
+
+        if (result.Status != ApiStatus.Ok ||
+            result.Value is null)
+        {
+            LoadFailed = true;
+
+            SetStatus(
+                http,
+                StatusCodes.Status503ServiceUnavailable);
+
+            return;
+        }
+
+        Detail = result.Value;
+    }
+
+    private static void SetStatus(
+        HttpContext? http,
+        int status)
+    {
+        if (http is null ||
+            http.Response.HasStarted)
+        {
+            return;
+        }
+
+        http.Response.StatusCode = status;
+
+        http.Response.Headers["Cache-Control"] =
+            "no-store, max-age=0";
+
+        http.Response.Headers["X-Robots-Tag"] =
+            "noindex, nofollow";
+    }
+
+    private static string EditArticleUrl(int articleId) =>
+        "/admin/blog/" +
+        articleId.ToString(CultureInfo.InvariantCulture) +
+        "/rediger";
+
+    private static string CategoryUrl(string slug) =>
+        "/blog?kategori=" +
+        Uri.EscapeDataString(slug);
+
+    private static string DateAttribute(DateTime date) =>
+        date.ToString(
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture);
+
+    private static string DateText(DateTime date) =>
+        date.ToString(
+            "d. MMMM yyyy",
+            Danish);
+}
+
+<style>
+    .blog-detail {
+        padding-bottom: var(--section-gap, 3rem);
+        overflow-wrap: anywhere;
+    }
+
+    .blog-breadcrumb {
+        max-width: 60rem;
+        margin: 0 auto clamp(1.5rem, 4vw, 3rem);
+        font-size: .85rem;
+    }
+
+    .blog-breadcrumb ol {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: .35rem .65rem;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+    }
+
+    .blog-breadcrumb li {
+        min-width: 0;
+    }
+
+    .blog-breadcrumb li + li::before {
+        content: "/";
+        display: inline-block;
+        margin-right: .65rem;
+        opacity: .6;
+    }
+
+    .blog-breadcrumb a {
+        color: var(--color-primary);
+    }
+
+    .blog-breadcrumb [aria-current="page"] {
+        font-weight: 500;
+    }
+
+    .blog-article {
+        width: 100%;
+        max-width: 60rem;
+        margin-inline: auto;
+    }
+
+    .blog-article-header {
+        max-width: 48rem;
+        margin: 0 auto clamp(1.75rem, 4vw, 3rem);
+        text-align: center;
+    }
+
+    .blog-article-category {
+        margin: 0 0 .85rem;
+        color: var(--color-primary);
+        font-size: .8rem;
+        font-weight: 600;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .blog-article-header h1 {
+        margin: 0 0 1.25rem;
+        font-size: clamp(2rem, 5vw, 3.5rem);
+        line-height: 1.16;
+    }
+
+    .blog-article-intro {
+        max-width: 44rem;
+        margin: 0 auto 1.5rem;
+        font-size: clamp(1.05rem, 2vw, 1.3rem);
+        line-height: 1.7;
+    }
+
+    .blog-article-byline {
+        display: grid;
+        gap: .65rem;
+        margin-top: 1.5rem;
+        font-size: .9rem;
+    }
+
+    .blog-article-byline p {
+        margin: 0;
+    }
+
+    .blog-article-byline a {
+        color: var(--color-primary);
+        font-weight: 600;
+    }
+
+    .blog-author-qualification {
+        display: block;
+        margin-top: .2rem;
+        font-size: .85rem;
+    }
+
+    .blog-article-meta {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: baseline;
+        gap: .35rem .65rem;
+    }
+
+    .blog-article-cover {
+        margin-bottom: clamp(2rem, 5vw, 3.5rem);
+    }
+
+    .blog-article-body {
+        width: 100%;
+        max-width: 48rem;
+        min-width: 0;
+        margin-inline: auto;
+        font-size: clamp(1rem, 1.5vw, 1.125rem);
+        line-height: 1.8;
+    }
+
+    .blog-article-footer {
+        max-width: 48rem;
+        margin: 3rem auto 0;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .blog-back-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--color-primary);
+        font-weight: 600;
+    }
+
+    .blog-detail-notice {
+        max-width: 42rem;
+        margin: 2rem auto;
+        padding: clamp(1.5rem, 5vw, 3rem);
+        text-align: center;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        background: var(--color-surface);
+    }
+
+    .blog-detail-notice h1 {
+        margin-bottom: 1rem;
+        font-size: clamp(1.5rem, 4vw, 2.25rem);
+    }
+
+    .blog-detail a:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    @@media (max-width: 600px) {
+        .blog-article-header {
+            text-align: left;
+        }
+
+        .blog-article-meta {
+            justify-content: flex-start;
+        }
+
+        .blog-breadcrumb {
+            font-size: .8rem;
+        }
+
+        .blog-article-header h1 {
+            line-height: 1.2;
+        }
+    }
+    .blog-detail .blog-admin-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: .75rem;
+        margin: 0 0 1.5rem;
+    }
+
+    .blog-detail .blog-admin-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        max-width: 100%;
+        padding: .65rem 1rem;
+        border: 1px solid var(--color-primary);
+        border-radius: 4px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font-size: .875rem;
+        font-weight: 600;
+        line-height: 1.4;
+        text-align: center;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+
+    .blog-detail .blog-admin-action:hover {
+        background: var(--color-bg);
+        color: var(--color-primary);
+        text-decoration: underline;
+    }
+
+    .blog-detail .blog-admin-action:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 3px;
+    }
+
+    @@media (max-width: 600px) {
+        .blog-detail .blog-admin-actions {
+            justify-content: flex-start;
+        }
+    }
+</style>

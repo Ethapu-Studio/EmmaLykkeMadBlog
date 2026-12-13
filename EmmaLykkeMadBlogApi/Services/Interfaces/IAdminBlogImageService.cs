@@ -26,10 +26,6 @@ public interface IAdminBlogImageService
         long? contentLength,
         CancellationToken ct);
 
-    Task<AdminBlogImageLibraryResponse> GetLibraryAsync(
-        int page,
-        int pageSize,
-        CancellationToken ct);
 
     Task<AdminBlogImageReadResult> GetSourceAsync(
         Guid sourceId,

@@ -552,7 +552,7 @@ public sealed class BlogRepository(
         return articles.ToDictionary(
             a => a.Id,
             a => new RecipeReferenceResponse(
-                "article",
+                RecipeReferenceKinds.Article,
                 a.Title,
                 a.ReadingMinutes,
                 a.Slug,
@@ -649,6 +649,12 @@ public sealed class BlogRepository(
             await using var transaction =
                 await db.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable, ct);
+
+            // Coordinate blog publication and media
+            // reconciliation across API processes.
+            await db.Database.ExecuteSqlRawAsync(
+                "SELECT pg_advisory_xact_lock(1745138291, 80607)",
+                ct);
 
             var result = await operation(ct);
 

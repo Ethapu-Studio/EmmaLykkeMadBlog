@@ -160,6 +160,7 @@ builder.Services.AddScoped<IAdminTaxonomyService, AdminTaxonomyService>();
 builder.Services.AddScoped<IBlogRepository, BlogRepository>();
 builder.Services.AddScoped<IBlogService, BlogService>();
 builder.Services.AddScoped<IAdminBlogService, AdminBlogService>();
+builder.Services.AddScoped<IBlogPublicationMediaService, BlogPublicationMediaService>();
 builder.Services.AddScoped<IAdminBlogImageService, AdminBlogImageService>();
 builder.Services.AddScoped<IAdminDraftService, AdminDraftService>();
 

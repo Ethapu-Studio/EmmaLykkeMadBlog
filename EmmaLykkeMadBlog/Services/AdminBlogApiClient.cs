@@ -454,41 +454,6 @@ public sealed class AdminBlogApiClient(
             ct);
     }
 
-    public Task<ApiResponse<AdminBlogImageLibraryResponse>>
-        GetImageLibraryAsync(
-            string accessToken,
-            int page,
-            int pageSize,
-            CancellationToken ct)
-    {
-        if (page < 1 ||
-            page > BlogImageLibraryRules.MaxPage ||
-            pageSize < 1 ||
-            pageSize > BlogImageLibraryRules.MaxPageSize)
-        {
-            return Task.FromResult(
-                new ApiResponse<AdminBlogImageLibraryResponse>(
-                    ApiStatus.Invalid));
-        }
-
-        var culture =
-            System.Globalization.CultureInfo.InvariantCulture;
-
-        var url = Root +
-            "/images/sources?page=" +
-            page.ToString(culture) +
-            "&pageSize=" +
-            pageSize.ToString(culture);
-
-        return SendBlogAsync<AdminBlogImageLibraryResponse>(
-            HttpMethod.Get,
-            "admin.blog.images.library",
-            url,
-            accessToken,
-            null,
-            ct);
-    }
-
     public Task<HttpResponseMessage>
         OpenBlogImageSourceAsync(
             string accessToken,

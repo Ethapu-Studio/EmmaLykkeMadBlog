@@ -24,5 +24,6 @@ public sealed record RecipeReferenceResponse(
 public static class RecipeReferenceKinds
 {
     public const string Recipe = "recipe";
+    public const string Article = "article";
     public const string External = "external";
 }

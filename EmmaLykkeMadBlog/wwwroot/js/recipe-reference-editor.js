@@ -27,19 +27,53 @@
         return [
             "Kind",
             "RecipeId",
+            "ArticleId",
             "Url",
             "Title",
             "DurationMinutes"
         ].some(name => value(row, name) !== "");
     }
 
+    function internalKind(kind) {
+        return kind === "recipe" || kind === "article";
+    }
+
+    function idField(kind) {
+        return kind === "article" ? "ArticleId" : "RecipeId";
+    }
+
+    function validId(id) {
+        return /^[1-9]\d*$/.test(String(id)) &&
+            Number.isSafeInteger(Number(id)) &&
+            Number(id) <= 2147483647;
+    }
+
+    function selectionId(row) {
+        const kind = value(row, "Kind");
+
+        return internalKind(kind)
+            ? value(row, idField(kind))
+            : "";
+    }
+
+    function optionKey(kind, id) {
+        return `${kind}:${id}`;
+    }
+
+    function selectionKey(row) {
+        const kind = value(row, "Kind");
+        const id = selectionId(row);
+
+        return internalKind(kind) && validId(id)
+            ? optionKey(kind, id)
+            : null;
+    }
+
     function complete(row) {
         const kind = value(row, "Kind");
 
-        if (kind === "recipe") {
-            return /^[1-9]\d*$/.test(
-                value(row, "RecipeId")
-            );
+        if (internalKind(kind)) {
+            return validId(selectionId(row));
         }
 
         if (kind !== "external")
@@ -103,16 +137,29 @@
 
     function showKind(row) {
         const kind = value(row, "Kind");
+        const isArticle = kind === "article";
 
         row.dataset.referenceKind = kind;
 
         row.querySelector(
             "[data-reference-recipe]"
-        ).hidden = kind !== "recipe";
+        ).hidden = !internalKind(kind);
 
         row.querySelector(
             "[data-reference-external]"
         ).hidden = kind !== "external";
+
+        row.querySelector(
+            "[data-reference-search-label]"
+        ).textContent = isArticle
+            ? "Søg efter et blogindlæg"
+            : "Søg efter en opskrift";
+
+        row.querySelector(
+            "[data-reference-search]"
+        ).placeholder = isArticle
+            ? "Søg efter blogindlæg..."
+            : "Søg efter opskrift...";
     }
 
     function createEmptyRow(state) {
@@ -223,81 +270,100 @@
             `${activeRows.length} af ${MAX_ROWS} referencer`;
     }
 
-    function selectedIds(state) {
+    function selectedIds(state, kind) {
         return Array.from(new Set(
             rows(state)
-                .filter(row =>
-                    value(row, "Kind") === "recipe")
-                .map(row => value(row, "RecipeId"))
-                .filter(id => /^[1-9]\d*$/.test(id))
+                .filter(row => value(row, "Kind") === kind)
+                .map(row => selectionId(row))
+                .filter(validId)
         )).slice(0, MAX_ROWS);
     }
 
-    function describeRecipe(recipe) {
-        return `Opskrift · ${recipe.totalMinutes} min` +
-            (recipe.isPublished ? "" : " · Kladde");
+    function describeRecipe(option) {
+        const label = option.kind === "article"
+            ? "Blogindlæg"
+            : "Opskrift";
+
+        const duration = option.totalMinutes > 0
+            ? ` · ${option.totalMinutes} min.` +
+                (option.kind === "article" ? " læsetid" : "")
+            : "";
+
+        return label + duration +
+            (option.isPublished ? "" : " · Kladde");
     }
 
     function renderSelected(state, row) {
-        const id = value(row, "RecipeId");
-
         const selected = row.querySelector(
             "[data-reference-selected]"
         );
 
         selected.replaceChildren();
 
-        if (!id)
+        const key = selectionKey(row);
+
+        if (!key)
             return;
 
-        const recipe = state.options.get(id);
+        const option = state.options.get(key);
 
-        if (!recipe) {
+        if (!option) {
             selected.textContent =
-                "Valgt opskrift – oplysninger hentes.";
+                state.selectionMessages.get(key) ||
+                "Valgt reference – oplysninger hentes.";
             return;
         }
 
         const title = document.createElement("strong");
-        title.textContent = recipe.title;
+        title.textContent = option.title;
 
         const detail = document.createElement("small");
-        detail.textContent = describeRecipe(recipe);
+        detail.textContent = describeRecipe(option);
 
         selected.append(title, detail);
     }
 
     function validOption(option) {
         return option &&
+            internalKind(option.kind) &&
             Number.isInteger(option.id) &&
-            option.id > 0 &&
+            validId(option.id) &&
             typeof option.title === "string" &&
+            option.title.length <= 200 &&
             typeof option.slug === "string" &&
-            Number.isInteger(option.totalMinutes) &&
+            option.slug.length <= 200 &&
+            Number.isSafeInteger(option.totalMinutes) &&
+            option.totalMinutes >= 0 &&
             typeof option.isPublished === "boolean";
     }
 
-    async function fetchOptions(state, search, signal) {
+    async function fetchOptions(state, kind, search, signal) {
+        if (!internalKind(kind))
+            throw new Error("Invalid reference kind");
+
+        const isArticle = kind === "article";
+
         const url = new URL(
-            "/admin/recipe-references/search",
+            isArticle
+                ? "/admin/blog-data/references/search"
+                : "/admin/recipe-references/search",
             window.location.origin
         );
 
         if (search)
             url.searchParams.set("search", search);
 
-        const slug = state.root.dataset.referenceSlug;
+        if (isArticle) {
+            url.searchParams.set("kind", "article");
+        } else {
+            const slug = state.root.dataset.referenceSlug;
 
-        if (slug) {
-            url.searchParams.set(
-                "excludeSlug", slug
-            );
+            if (slug)
+                url.searchParams.set("excludeSlug", slug);
         }
 
-        selectedIds(state).forEach(id => {
-            url.searchParams.append(
-                "selectedId", id
-            );
+        selectedIds(state, kind).forEach(id => {
+            url.searchParams.append("selectedId", id);
         });
 
         const response = await fetch(url, {
@@ -311,46 +377,91 @@
             signal
         });
 
-        if (!response.ok) {
-            throw new Error(
-                `Search failed: ${response.status}`
-            );
-        }
+        if (!response.ok)
+            throw new Error(`Search failed: ${response.status}`);
 
         const data = await response.json();
 
-        if (!Array.isArray(data)) {
-            throw new Error(
-                "Invalid recipe search response"
-            );
+        let items;
+
+        if (isArticle) {
+            if (!data ||
+                !Array.isArray(data.selected) ||
+                !Array.isArray(data.matches)) {
+
+                throw new Error("Invalid article search response");
+            }
+
+            items = [...data.selected, ...data.matches];
+        } else {
+            if (!Array.isArray(data))
+                throw new Error("Invalid recipe search response");
+
+            items = data;
         }
 
-        return data.filter(validOption);
+        const unique = new Map();
+
+        for (const item of items) {
+            if (!item || typeof item !== "object")
+                continue;
+
+            const option = {
+                kind,
+                id: item.id,
+                title: item.title,
+                slug: item.slug,
+                totalMinutes: isArticle
+                    ? item.durationMinutes
+                    : item.totalMinutes,
+                isPublished: item.isPublished
+            };
+
+            if (validOption(option)) {
+                unique.set(
+                    optionKey(kind, option.id),
+                    option
+                );
+            }
+        }
+
+        return Array.from(unique.values());
     }
 
     function rememberOptions(state, options) {
         for (const option of options) {
-            state.options.set(
-                String(option.id),
-                option
-            );
+            const key = optionKey(option.kind, option.id);
+
+            state.options.set(key, option);
+            state.selectionMessages.delete(key);
         }
 
-        // Retain selected recipes and recent results only.
         if (state.options.size > 200) {
             const keep = new Set(
-                selectedIds(state)
+                rows(state)
+                    .map(selectionKey)
+                    .filter(Boolean)
             );
 
             options.forEach(option =>
-                keep.add(String(option.id))
+                keep.add(optionKey(option.kind, option.id))
             );
 
             for (const key of state.options.keys()) {
-                if (!keep.has(key)) {
+                if (!keep.has(key))
                     state.options.delete(key);
-                }
             }
+        }
+
+        const selected = new Set(
+            rows(state)
+                .map(selectionKey)
+                .filter(Boolean)
+        );
+
+        for (const key of state.selectionMessages.keys()) {
+            if (!selected.has(key))
+                state.selectionMessages.delete(key);
         }
 
         rows(state).forEach(row =>
@@ -359,11 +470,13 @@
     }
 
     function renderResults(state, row, options) {
+        const kind = value(row, "Kind");
+
         const used = new Set(
-            selectedIds(state)
+            selectedIds(state, kind)
         );
 
-        used.delete(value(row, "RecipeId"));
+        used.delete(selectionId(row));
 
         const search = row.querySelector(
             "[data-reference-search]"
@@ -376,6 +489,7 @@
         results.replaceChildren();
 
         const available = options.filter(option =>
+            option.kind === kind &&
             !used.has(String(option.id)) &&
             (
                 !search ||
@@ -385,24 +499,27 @@
             )
         );
 
-        for (const recipe of available) {
+        for (const option of available) {
             const button =
                 document.createElement("button");
 
             button.type = "button";
             button.dataset.referenceChoose =
-                String(recipe.id);
+                String(option.id);
+
+            button.dataset.referenceChooseKind =
+                option.kind;
 
             const title =
                 document.createElement("span");
 
-            title.textContent = recipe.title;
+            title.textContent = option.title;
 
             const detail =
                 document.createElement("small");
 
             detail.textContent =
-                describeRecipe(recipe);
+                describeRecipe(option);
 
             button.append(title, detail);
             results.append(button);
@@ -413,7 +530,9 @@
         searchStatus(
             row,
             available.length === 0
-                ? "Ingen opskrifter fundet."
+                ? kind === "article"
+                    ? "Ingen blogindlæg fundet."
+                    : "Ingen opskrifter fundet."
                 : ""
         );
     }
@@ -422,7 +541,9 @@
         cancelSearch(state, row);
         clearResults(row);
 
-        if (value(row, "Kind") !== "recipe")
+        const kind = value(row, "Kind");
+
+        if (!internalKind(kind))
             return;
 
         const input = row.querySelector(
@@ -446,6 +567,7 @@
             try {
                 const options = await fetchOptions(
                     state,
+                    kind,
                     search,
                     job.controller.signal
                 );
@@ -454,24 +576,27 @@
                     state.jobs.get(row) !== job ||
                     !row.isConnected ||
                     !state.root.isConnected ||
-                    value(row, "Kind") !== "recipe" ||
+                    value(row, "Kind") !== kind ||
                     input.value.trim() !== search
                 ) {
                     return;
                 }
 
                 rememberOptions(state, options);
-
                 renderResults(state, row, options);
+
             } catch (error) {
                 if (
                     error.name !== "AbortError" &&
                     state.jobs.get(row) === job &&
-                    row.isConnected
+                    row.isConnected &&
+                    value(row, "Kind") === kind
                 ) {
                     searchStatus(
                         row,
-                        "Opskrifter kunne ikke hentes. Prøv igen."
+                        kind === "article"
+                            ? "Blogindlæg kunne ikke hentes. Prøv igen."
+                            : "Opskrifter kunne ikke hentes. Prøv igen."
                     );
                 }
             } finally {
@@ -483,52 +608,72 @@
     }
 
     async function restoreSelected(state) {
-        const ids = selectedIds(state);
-
-        if (ids.length === 0)
-            return;
-
         rows(state).forEach(row =>
             renderSelected(state, row)
         );
 
-        try {
-            const options = await fetchOptions(
-                state,
-                "",
-                state.restoreController.signal
-            );
+        async function restoreKind(kind) {
+            const ids = selectedIds(state, kind);
 
-            if (!state.root.isConnected)
+            if (ids.length === 0)
                 return;
 
-            rememberOptions(state, options);
+            const requested = new Set(ids);
 
-            for (const row of rows(state)) {
-                const id = value(row, "RecipeId");
+            function showMissing(message) {
+                for (const row of rows(state)) {
+                    const id = selectionId(row);
+                    const key = selectionKey(row);
 
-                if (id && !state.options.has(id)) {
-                    row.querySelector(
-                        "[data-reference-selected]"
-                    ).textContent =
-                        "Den valgte opskrift findes ikke længere.";
+                    if (value(row, "Kind") !== kind ||
+                        !requested.has(id) ||
+                        !key ||
+                        state.options.has(key)) {
+
+                        continue;
+                    }
+
+                    state.selectionMessages.set(key, message);
+                    renderSelected(state, row);
                 }
             }
-        } catch (error) {
-            if (error.name === "AbortError")
-                return;
 
-            for (const row of rows(state)) {
-                const id = value(row, "RecipeId");
+            try {
+                const options = await fetchOptions(
+                    state,
+                    kind,
+                    "",
+                    state.restoreController.signal
+                );
 
-                if (id && !state.options.has(id)) {
-                    row.querySelector(
-                        "[data-reference-selected]"
-                    ).textContent =
-                        "Valgt opskrift – kunne ikke hente oplysninger.";
+                if (!state.root.isConnected)
+                    return;
+
+                rememberOptions(state, options);
+
+                showMissing(
+                    kind === "article"
+                        ? "Det valgte blogindlæg findes ikke længere."
+                        : "Den valgte opskrift findes ikke længere."
+                );
+
+            } catch (error) {
+                if (error.name === "AbortError" ||
+                    !state.root.isConnected) {
+
+                    return;
                 }
+
+                showMissing(
+                    "Valgt reference – kunne ikke hente oplysninger."
+                );
             }
         }
+
+        await Promise.all([
+            restoreKind("recipe"),
+            restoreKind("article")
+        ]);
     }
 
     function resetKind(state, row) {
@@ -536,6 +681,7 @@
 
         for (const name of [
             "RecipeId",
+            "ArticleId",
             "Url",
             "Title",
             "DurationMinutes"
@@ -558,38 +704,53 @@
         showKind(row);
         synchronize(state);
 
-        if (value(row, "Kind") === "recipe") {
+        if (internalKind(value(row, "Kind"))) {
             row.querySelector(
                 "[data-reference-search]"
             ).focus();
+
         } else if (value(row, "Kind") === "external") {
             field(row, "Url").focus();
         }
     }
 
-    function chooseRecipe(state, row, id) {
-        const recipe = state.options.get(id);
+    function chooseRecipe(state, row, id, resultKind) {
+        const kind = value(row, "Kind");
 
-        if (!recipe)
+        if (!internalKind(kind) ||
+            resultKind !== kind ||
+            !validId(id)) {
+
+            return;
+        }
+
+        const key = optionKey(kind, id);
+        const option = state.options.get(key);
+
+        if (!option)
             return;
 
         const duplicate = rows(state).some(other =>
             other !== row &&
-            value(other, "Kind") === "recipe" &&
-            value(other, "RecipeId") === id
+            selectionKey(other) === key
         );
 
         if (duplicate) {
             searchStatus(
                 row,
-                "Opskriften er allerede valgt."
+                kind === "article"
+                    ? "Blogindlægget er allerede valgt."
+                    : "Opskriften er allerede valgt."
             );
             return;
         }
 
         cancelSearch(state, row);
 
-        field(row, "RecipeId").value = id;
+        field(row, "RecipeId").value = "";
+        field(row, "ArticleId").value = "";
+
+        field(row, idField(kind)).value = id;
 
         row.querySelector(
             "[data-reference-search]"
@@ -600,8 +761,6 @@
         searchStatus(row, "");
 
         renderSelected(state, row);
-
-        // The extra row appears only after completion.
         synchronize(state);
 
         row.querySelector(
@@ -679,6 +838,7 @@
             container,
             template: first.cloneNode(true),
             options: new Map(),
+            selectionMessages: new Map(),
             jobs: new Map(),
             dragged: null,
             restoreController: new AbortController()
@@ -737,7 +897,7 @@
             if (!row)
                 return;
 
-            if (!value(row, "RecipeId") ||
+            if (!selectionId(row) ||
                 event.target.value.trim()) {
 
                 queueSearch(state, row);
@@ -791,7 +951,8 @@
                 chooseRecipe(
                     state,
                     row,
-                    button.dataset.referenceChoose
+                    button.dataset.referenceChoose,
+                    button.dataset.referenceChooseKind
                 );
             } else if (button.hasAttribute(
                 "data-reference-remove"

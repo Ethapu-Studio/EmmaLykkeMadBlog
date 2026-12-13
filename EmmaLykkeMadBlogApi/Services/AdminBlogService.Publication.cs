@@ -1,5 +1,6 @@
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Infrastructure.Models;
+using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -66,21 +67,18 @@ public sealed partial class AdminBlogService
                         referenceErrors);
                 }
 
-                // Fail closed until the media publication
-                // pipeline is implemented.
-                if (request.CoverImage is not null ||
-                    request.Blocks.Any(b => b.Images.Count > 0))
-                {
-                    return AdminBlogDraftResult.Fail(
-                        "media_not_ready");
-                }
-
+                // Load the previous published images so
+                // identical generated crops can be reused.
                 var published =
-                    await repository
-                        .GetRevisionMetadataForUpdateAsync(
-                            articleId,
-                            BlogRevisionState.Published,
-                            token);
+                    await repository.GetRevisionForUpdateAsync(
+                        articleId,
+                        BlogRevisionState.Published,
+                        token);
+
+                await PreparePublicationImagesAsync(
+                    draft,
+                    published,
+                    token);
 
                 var previousUpdate = published is null ||
                     draft.UpdatedAt >= published.UpdatedAt
@@ -164,13 +162,8 @@ public sealed partial class AdminBlogService
                         "draft_changed");
                 }
 
-                // Public image retirement will be implemented
-                // with the media lifecycle in Stage 8.6.
-                if (HasPublicImages(published))
-                {
-                    return AdminBlogDraftResult.Fail(
-                        "media_not_ready");
-                }
+                // Public delivery is revoked by the
+                // revision and article state changes.
 
                 var previousUpdate =
                     baseline.UpdatedAt >= published.UpdatedAt
@@ -183,6 +176,13 @@ public sealed partial class AdminBlogService
                 if (draft is null)
                 {
                     // Preserve the published content as a draft.
+                    // Retain original source IDs and crop settings,
+                    // but remove generated image references.
+                    foreach (var image in published.Images)
+                    {
+                        image.ImagePath = null;
+                    }
+
                     published.State = BlogRevisionState.Draft;
                     draft = published;
                 }
@@ -312,12 +312,9 @@ public sealed partial class AdminBlogService
                         "draft_changed");
                 }
 
-                if (published is not null &&
-                    HasPublicImages(published))
-                {
-                    return AdminBlogDraftResult.Fail(
-                        "media_not_ready");
-                }
+                // Removing the article revokes public image
+                // access when the transaction commits.
+                // Physical file cleanup occurs separately.
 
                 // Database cascades remove revisions, blocks
                 // and image placements. Shared original
@@ -359,6 +356,15 @@ public sealed partial class AdminBlogService
         try
         {
             result = await repository.ExecuteAsync(action, ct);
+        }
+        catch (BlogPublicationMediaException ex)
+        {
+            logger.LogWarning(
+                "Blog media preparation failed during {Operation}: {Code}",
+                operation,
+                ex.Code);
+
+            return AdminBlogDraftResult.Fail(ex.Code);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -407,13 +413,50 @@ public sealed partial class AdminBlogService
                 BlogRevisionVersion.Create(revision),
                 revision.UpdatedAt));
 
-    private static bool HasPublicImages(
-        BlogArticleRevision revision) =>
-        revision.Images.Any(i =>
-            !string.IsNullOrWhiteSpace(i.ImagePath)) ||
-        revision.Blocks.Any(b =>
-            b.Images.Any(i =>
-                !string.IsNullOrWhiteSpace(i.ImagePath)));
+    private async Task PreparePublicationImagesAsync(
+        BlogArticleRevision target,
+        BlogArticleRevision? previousPublished,
+        CancellationToken ct)
+    {
+        if (target.Images.Count == 0)
+            return;
+
+        // A repository execution strategy may retry a
+        // transaction. Never immediately delete generated
+        // files if a database commit outcome is uncertain.
+        //
+        // Unreferenced generated files remain private
+        // and are handled by delayed reconciliation.
+        var createdPaths = new List<string>();
+
+        try
+        {
+            await publicationMedia.PrepareAsync(
+                target,
+                previousPublished,
+                createdPaths,
+                ct);
+
+            // Publication must fail if any image
+            // placement lacks a generated photograph.
+            if (target.Images.Any(image =>
+                string.IsNullOrWhiteSpace(image.ImagePath)))
+            {
+                throw new BlogPublicationMediaException(
+                    "media_unavailable");
+            }
+        }
+        finally
+        {
+            if (createdPaths.Count > 0)
+            {
+                logger.LogDebug(
+                    "Prepared {Count} generated blog photographs for article {ArticleId}",
+                    createdPaths.Count,
+                    target.ArticleId);
+            }
+        }
+    }
 
     public async Task<AdminBlogDraftResult>
         DeleteUnpublishedDraftAsync(

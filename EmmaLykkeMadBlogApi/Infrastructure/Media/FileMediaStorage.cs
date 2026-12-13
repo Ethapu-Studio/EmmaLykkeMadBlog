@@ -747,4 +747,402 @@ public class FileMediaStorage : IMediaStorage
             logger.LogWarning("Could not delete an image file: {Error}", ex.GetType().Name);
         }
     }
+
+
+    // ---------- Generated blog photographs ----------
+
+    private static readonly Regex BlogRenderedPathShape =
+        new(
+            @"\Ablog-rendered/[0-9a-f]{32}\.webp\z",
+            RegexOptions.Compiled |
+            RegexOptions.CultureInvariant);
+
+    private const int MaxBlogMainBytes =
+        20 * 1024 * 1024;
+
+    private const int MaxBlogThumbnailBytes =
+        4 * 1024 * 1024;
+
+    private string BlogRenderedDirectory()
+    {
+        EnsureNoReparsePoints(privateRoot);
+
+        var directory = Path.Combine(
+            privateRoot,
+            "blog-rendered");
+
+        Directory.CreateDirectory(directory);
+
+        EnsureNoReparsePoints(directory);
+
+        return directory;
+    }
+
+    private string BlogRenderedFilePath(
+        string relativePath,
+        bool thumbnail)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) ||
+            !BlogRenderedPathShape.IsMatch(relativePath))
+        {
+            throw new ArgumentException(
+                "Invalid generated blog image path.",
+                nameof(relativePath));
+        }
+
+        // The allowlisted path consists exclusively
+        // of a fixed directory and a random identifier.
+        var filename = relativePath[
+            "blog-rendered/".Length..];
+
+        if (thumbnail)
+        {
+            filename =
+                filename[..^5] + "-640.webp";
+        }
+
+        var path = Path.Combine(
+            BlogRenderedDirectory(),
+            filename);
+
+        EnsureNoReparsePoints(path);
+
+        return path;
+    }
+
+    private static bool ValidBlogWebp(
+        byte[]? bytes,
+        int maximumBytes)
+    {
+        if (bytes is null ||
+            bytes.Length < 12 ||
+            bytes.Length > maximumBytes)
+        {
+            return false;
+        }
+
+        if (bytes[0] != (byte)'R' ||
+            bytes[1] != (byte)'I' ||
+            bytes[2] != (byte)'F' ||
+            bytes[3] != (byte)'F' ||
+            bytes[8] != (byte)'W' ||
+            bytes[9] != (byte)'E' ||
+            bytes[10] != (byte)'B' ||
+            bytes[11] != (byte)'P')
+        {
+            return false;
+        }
+
+        var declaredLength =
+            (long)System.Buffers.Binary.BinaryPrimitives
+                .ReadUInt32LittleEndian(
+                    bytes.AsSpan(4, 4)) + 8;
+
+        return declaredLength == bytes.LongLength;
+    }
+
+    public async Task<string>
+        SaveBlogRenderedImageAsync(
+            byte[] main,
+            byte[] thumbnail,
+            CancellationToken ct)
+    {
+        if (!ValidBlogWebp(
+                main,
+                MaxBlogMainBytes) ||
+            !ValidBlogWebp(
+                thumbnail,
+                MaxBlogThumbnailBytes))
+        {
+            throw new InvalidDataException(
+                "Invalid generated blog photograph.");
+        }
+
+        var relativePath =
+            "blog-rendered/" +
+            Guid.NewGuid().ToString("N") +
+            ".webp";
+
+        var mainPath = BlogRenderedFilePath(
+            relativePath,
+            thumbnail: false);
+
+        var thumbPath = BlogRenderedFilePath(
+            relativePath,
+            thumbnail: true);
+
+        var directory =
+            BlogRenderedDirectory();
+
+        var mainTemporary = Path.Combine(
+            directory,
+            Guid.NewGuid().ToString("N") + ".tmp");
+
+        var thumbTemporary = Path.Combine(
+            directory,
+            Guid.NewGuid().ToString("N") + ".tmp");
+
+        var mainMoved = false;
+        var thumbMoved = false;
+        var completed = false;
+
+        try
+        {
+            // Complete both files before placing them
+            // under their final immutable names.
+            await WriteNewAsync(
+                mainTemporary,
+                main,
+                ct);
+
+            await WriteNewAsync(
+                thumbTemporary,
+                thumbnail,
+                ct);
+
+            ct.ThrowIfCancellationRequested();
+
+            EnsureNoReparsePoints(directory);
+
+            // Never overwrite an existing photograph.
+            File.Move(
+                mainTemporary,
+                mainPath);
+
+            mainMoved = true;
+
+            File.Move(
+                thumbTemporary,
+                thumbPath);
+
+            thumbMoved = true;
+
+            ct.ThrowIfCancellationRequested();
+
+            completed = true;
+
+            return relativePath;
+        }
+        finally
+        {
+            DeleteQuietly(mainTemporary);
+            DeleteQuietly(thumbTemporary);
+
+            // No database registration has occurred at
+            // this layer. Incomplete pairs can safely
+            // be removed.
+            if (!completed)
+            {
+                if (mainMoved)
+                    DeleteQuietly(mainPath);
+
+                if (thumbMoved)
+                    DeleteQuietly(thumbPath);
+            }
+        }
+    }
+
+    public async Task<byte[]?>
+        ReadBlogRenderedImageAsync(
+            string relativePath,
+            bool thumbnail,
+            CancellationToken ct)
+    {
+        var path = BlogRenderedFilePath(
+            relativePath,
+            thumbnail);
+
+        var maximum = thumbnail
+            ? MaxBlogThumbnailBytes
+            : MaxBlogMainBytes;
+
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                81920,
+                FileOptions.Asynchronous |
+                FileOptions.SequentialScan);
+
+            if (stream.Length < 12 ||
+                stream.Length > maximum)
+            {
+                return null;
+            }
+
+            var bytes = new byte[
+                checked((int)stream.Length)];
+
+            await stream.ReadExactlyAsync(
+                bytes.AsMemory(),
+                ct);
+
+            return ValidBlogWebp(bytes, maximum)
+                ? bytes
+                : null;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    public bool BlogRenderedImageExists(
+        string relativePath)
+    {
+        var mainPath = BlogRenderedFilePath(
+            relativePath,
+            thumbnail: false);
+
+        var thumbPath = BlogRenderedFilePath(
+            relativePath,
+            thumbnail: true);
+
+        return File.Exists(mainPath) &&
+               File.Exists(thumbPath);
+    }
+
+    public void DeleteBlogRenderedImage(
+        string relativePath)
+    {
+        // Validate both paths before removing either
+        // file. Existing recipe and source-image paths
+        // are never accepted here.
+        try
+        {
+            var mainPath = BlogRenderedFilePath(
+                relativePath,
+                thumbnail: false);
+
+            var thumbPath = BlogRenderedFilePath(
+                relativePath,
+                thumbnail: true);
+
+            DeleteQuietly(mainPath);
+            DeleteQuietly(thumbPath);
+        }
+        catch (Exception ex) when (
+            ex is ArgumentException or
+            IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException)
+        {
+            logger.LogWarning(
+                "Could not safely remove generated blog media: {ErrorType}",
+                ex.GetType().Name);
+        }
+    }
+
+
+    private static readonly Regex BlogCleanupFileShape =
+        new(
+            @"\A([0-9a-f]{32})(?:-640)?\.webp\z",
+            RegexOptions.Compiled |
+            RegexOptions.CultureInvariant);
+
+    private static readonly Regex BlogTemporaryFileShape =
+        new(
+            @"\A[0-9a-f]{32}\.tmp\z",
+            RegexOptions.Compiled |
+            RegexOptions.CultureInvariant);
+
+    public int ReconcileBlogRenderedImages(
+        IReadOnlySet<string> referencedPaths,
+        DateTime olderThanUtc,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(referencedPaths);
+
+        if (olderThanUtc.Kind != DateTimeKind.Utc ||
+            olderThanUtc > DateTime.UtcNow.AddHours(-24))
+        {
+            throw new ArgumentException(
+                "Invalid blog media cleanup cutoff.",
+                nameof(olderThanUtc));
+        }
+
+        var directory = BlogRenderedDirectory();
+
+        EnsureNoReparsePoints(directory);
+
+        // Bound filesystem work per cleanup invocation.
+        const int maximumDeletes = 200;
+
+        var deleted = 0;
+
+        foreach (var file in Directory.EnumerateFiles(
+            directory,
+            "*",
+            SearchOption.TopDirectoryOnly))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (deleted >= maximumDeletes)
+                break;
+
+            var filename = Path.GetFileName(file);
+
+            var renderedMatch =
+                BlogCleanupFileShape.Match(filename);
+
+            var temporary =
+                BlogTemporaryFileShape.IsMatch(filename);
+
+            // Never remove unknown file types or
+            // filenames outside our exact namespace.
+            if (!renderedMatch.Success && !temporary)
+                continue;
+
+            try
+            {
+                EnsureNoReparsePoints(file);
+
+                var information = new FileInfo(file);
+
+                if (!information.Exists ||
+                    information.LastWriteTimeUtc >= olderThanUtc ||
+                    information.CreationTimeUtc >= olderThanUtc)
+                {
+                    continue;
+                }
+
+                if (renderedMatch.Success)
+                {
+                    var relativePath =
+                        "blog-rendered/" +
+                        renderedMatch.Groups[1].Value +
+                        ".webp";
+
+                    // Both image variants share one
+                    // database reference.
+                    if (referencedPaths.Contains(relativePath))
+                        continue;
+                }
+
+                // Delete only this validated file.
+                // A missing file is harmless.
+                File.Delete(file);
+
+                deleted++;
+            }
+            catch (Exception ex) when (
+                ex is IOException or
+                UnauthorizedAccessException or
+                InvalidOperationException)
+            {
+                logger.LogWarning(
+                    "Generated blog image cleanup skipped a file: {ErrorType}",
+                    ex.GetType().Name);
+            }
+        }
+
+        return deleted;
+    }
 }

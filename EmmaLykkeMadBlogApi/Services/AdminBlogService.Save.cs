@@ -1,5 +1,6 @@
 using EmmaLykkeMadBlog.DTOs;
 using EmmaLykkeMadBlog.Infrastructure.Models;
+using EmmaLykkeMadBlog.Services.Interfaces;
 using EmmaLykkeMadBlog.Utility.Models;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -62,18 +63,8 @@ public sealed partial class AdminBlogService
                 "draft_changed");
         }
 
-        // Until Stage 8.6, publication of locally uploaded
-        // blog photographs must fail closed.
-        //
-        // Recipe and article reference blocks can still
-        // resolve their existing published cover images.
-        if (publishing &&
-            (content.CoverImage is not null ||
-             content.Blocks.Any(b => b.Images.Count > 0)))
-        {
-            return AdminBlogDraftResult.Fail(
-                "media_not_ready");
-        }
+        // Generated photographs remain private until
+        // the publication transaction commits.
 
         AdminBlogDraftResult result;
 
@@ -97,6 +88,14 @@ public sealed partial class AdminBlogService
                         token);
                 },
                 ct);
+        }
+        catch (BlogPublicationMediaException ex)
+        {
+            logger.LogWarning(
+                "Blog publication media preparation failed: {Code}",
+                ex.Code);
+
+            return AdminBlogDraftResult.Fail(ex.Code);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -235,6 +234,14 @@ public sealed partial class AdminBlogService
 
         AddDraftContent(revision, content);
 
+        if (publishing)
+        {
+            await PreparePublicationImagesAsync(
+                revision,
+                previousPublished: null,
+                ct: ct);
+        }
+
         await repository.SaveChangesAsync(ct);
 
         return LifecycleSuccess(article, revision);
@@ -285,15 +292,8 @@ public sealed partial class AdminBlogService
                 "draft_changed");
         }
 
-        // A public image may require retirement.
-        // Do not replace or unpublish it before the
-        // corresponding media lifecycle is implemented.
-        if (published is not null &&
-            HasPublicImages(published))
-        {
-            return AdminBlogDraftResult.Fail(
-                "media_not_ready");
-        }
+        // Existing generated photographs can be reused
+        // when their source, format and crop are unchanged.
 
         var referenceErrors =
             await ValidateDraftReferencesAsync(
@@ -355,6 +355,14 @@ public sealed partial class AdminBlogService
         }
 
         AddDraftContent(target, content);
+
+        if (publishing)
+        {
+            await PreparePublicationImagesAsync(
+                target,
+                published,
+                ct);
+        }
 
         await repository.SaveChangesAsync(ct);
 

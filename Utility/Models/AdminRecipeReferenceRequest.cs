@@ -1,10 +1,12 @@
 namespace EmmaLykkeMadBlog.Utility.Models;
 
-// A reference is either an internal recipe ID or an external link.
+// A reference is an internal recipe, an internal blog article, or an external link.
 // Its position in the request collection determines display order.
 public sealed class AdminRecipeReferenceRequest
 {
     public int? RecipeId { get; set; }
+
+    public int? ArticleId { get; set; }
 
     public string? Url { get; set; }
 

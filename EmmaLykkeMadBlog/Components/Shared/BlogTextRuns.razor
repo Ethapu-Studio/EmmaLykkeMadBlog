@@ -1,0 +1,41 @@
+@using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Components.Rendering
+@preservewhitespace false
+
+@foreach (var run in Runs ?? Array.Empty<BlogTextRun>())
+{
+    if (run is null)
+        continue;
+
+    if (BlogContentValidator.IsSafeLink(run.Link))
+    {
+        <a href="@run.Link" rel="noopener noreferrer">@FormattedText(run)</a>
+    }
+    else
+    {
+        @FormattedText(run)
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<BlogTextRun>? Runs { get; set; }
+
+    private static RenderFragment FormattedText(
+        BlogTextRun run) => builder =>
+    {
+        if (run.Bold)
+            builder.OpenElement(0, "strong");
+
+        if (run.Italic)
+            builder.OpenElement(1, "em");
+
+        builder.AddContent(2, run.Text ?? "");
+
+        if (run.Italic)
+            builder.CloseElement();
+
+        if (run.Bold)
+            builder.CloseElement();
+    };
+}

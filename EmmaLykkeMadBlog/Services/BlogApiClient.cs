@@ -94,4 +94,29 @@ public sealed class BlogApiClient(
         value is null ||
         (value.Length <= maximum &&
          !value.Any(char.IsControl));
+
+
+    public Task<HttpResponseMessage>
+        OpenPublishedImageAsync(
+            string imageId,
+            CancellationToken ct)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                imageId ?? "",
+                @"\A[0-9a-f]{32}(?:-640)?\.webp\z",
+                System.Text.RegularExpressions
+                    .RegexOptions.CultureInvariant))
+        {
+            throw new ArgumentException(
+                "Invalid published blog image identifier.",
+                nameof(imageId));
+        }
+
+        // Fixed relative API route. No caller-supplied
+        // host, authentication token or request headers.
+        return Client.GetAsync(
+            "api/blog-media/" + imageId,
+            HttpCompletionOption.ResponseHeadersRead,
+            ct);
+    }
 }

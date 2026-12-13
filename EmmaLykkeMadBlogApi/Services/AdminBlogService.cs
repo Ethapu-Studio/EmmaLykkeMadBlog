@@ -13,6 +13,7 @@ namespace EmmaLykkeMadBlog.Services;
 
 public sealed partial class AdminBlogService(
     IBlogRepository repository,
+    IBlogPublicationMediaService publicationMedia,
     ILogger<AdminBlogService> logger)
     : IAdminBlogService
 {
