@@ -13,6 +13,25 @@ public class AuthOptions
     // administrator login. Disabled by default.
     public bool SendAdminLoginNotifications { get; set; } = false;
 
+    // Development only: the local frontend address. Every other environment uses the strict rule below.
+    public bool HasValidDevelopmentFrontendBaseUrl()
+    {
+        return Uri.TryCreate(
+                FrontendBaseUrl,
+                UriKind.Absolute,
+                out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps &&
+            string.Equals(
+                uri.Host,
+                "localhost",
+                StringComparison.OrdinalIgnoreCase) &&
+            uri.Port == 6001 &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            uri.AbsolutePath == "/" &&
+            string.IsNullOrEmpty(uri.Query) &&
+            string.IsNullOrEmpty(uri.Fragment);
+    }
+
     public bool HasValidFrontendBaseUrl()
     {
         return Uri.TryCreate(

@@ -151,6 +151,17 @@ builder.Services.AddSingleton<WebsitePaletteClient>();
 builder.Services.AddSingleton<CookieConsentService>();
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();
 builder.Services.AddScoped<IRecipeViewTracker, RecipeViewTracker>();
+// Site-wide statistics: counted in memory here and sent to the API in batches.
+builder.Services.AddHttpClient<ISiteStatisticsApiClient, SiteStatisticsApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.MaxResponseContentBufferSize = 16 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<ISiteStatisticsCollector, SiteStatisticsCollector>();
+builder.Services.AddSingleton<ISiteStatisticsFlusher, SiteStatisticsFlusher>();
+builder.Services.AddHostedService<SiteStatisticsFlushService>();
 
 // Login cookie: HttpOnly, Secure, SameSite Lax. It holds the API tokens, encrypted.
 builder.Services.AddTransient<AuthCookieEvents>();

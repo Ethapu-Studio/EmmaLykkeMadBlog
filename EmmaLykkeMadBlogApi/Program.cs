@@ -132,8 +132,12 @@ if (!string.IsNullOrWhiteSpace(keyPath))
 builder.Services.AddOptions<AuthOptions>()
     .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
     .Validate(
-        options => options.HasValidFrontendBaseUrl(),
-        ("Auth:FrontendBaseUrl must be " + EmmaLykkeMadBlog.Utility.Models.PublicWebsiteUrls.Origin))
+        options => builder.Environment.IsDevelopment()
+            ? options.HasValidDevelopmentFrontendBaseUrl()
+            : options.HasValidFrontendBaseUrl(),
+        builder.Environment.IsDevelopment()
+            ? "Auth:FrontendBaseUrl must be https://localhost:6001 in Development"
+            : ("Auth:FrontendBaseUrl must be " + EmmaLykkeMadBlog.Utility.Models.PublicWebsiteUrls.Origin))
     .ValidateOnStart();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IWebsiteSettingsRepository, WebsiteSettingsRepository>();
@@ -164,6 +168,12 @@ builder.Services.AddScoped<IAdminBlogService, AdminBlogService>();
 builder.Services.AddScoped<IBlogPublicationMediaService, BlogPublicationMediaService>();
 builder.Services.AddScoped<IAdminBlogImageService, AdminBlogImageService>();
 builder.Services.AddScoped<IAdminDraftService, AdminDraftService>();
+builder.Services.AddScoped<IBlogViewService, BlogViewService>();
+builder.Services.AddScoped<IBlogViewRepository, BlogViewRepository>();
+builder.Services.AddSingleton<IBlogViewBuffer, BlogViewBuffer>();
+builder.Services.AddHostedService<StatisticsFlushService>();
+builder.Services.AddScoped<ISiteStatisticsService, SiteStatisticsService>();
+builder.Services.AddScoped<ISiteStatisticsRepository, SiteStatisticsRepository>();
 
 // Recipe images: where they are stored, how they are checked, and the service behind the image endpoints.
 builder.Services.Configure<MediaOptions>(builder.Configuration.GetSection(MediaOptions.SectionName));

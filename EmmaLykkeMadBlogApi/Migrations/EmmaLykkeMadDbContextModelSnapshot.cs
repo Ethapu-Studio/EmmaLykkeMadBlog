@@ -423,6 +423,29 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogViewDaily", b =>
+                {
+                    b.Property<int>("BlogArticleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("blog_article_id");
+
+                    b.Property<DateOnly>("ViewDate")
+                        .HasColumnType("date")
+                        .HasColumnName("view_date");
+
+                    b.Property<int>("UniqueVisitors")
+                        .HasColumnType("integer")
+                        .HasColumnName("unique_visitors");
+
+                    b.Property<int>("Views")
+                        .HasColumnType("integer")
+                        .HasColumnName("views");
+
+                    b.HasKey("BlogArticleId", "ViewDate");
+
+                    b.ToTable("blog_view_daily");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -460,6 +483,26 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         {
                             t.HasCheckConstraint("CK_category_sort_order", "sort_order >= 0");
                         });
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.CrawlerVisitDaily", b =>
+                {
+                    b.Property<string>("CrawlerName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("crawler_name");
+
+                    b.Property<DateOnly>("VisitDate")
+                        .HasColumnType("date")
+                        .HasColumnName("visit_date");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer")
+                        .HasColumnName("requests");
+
+                    b.HasKey("CrawlerName", "VisitDate");
+
+                    b.ToTable("crawler_visit_daily");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.PopularRecipe", b =>
@@ -932,6 +975,29 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.ToTable("recipe_view_daily");
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.SiteVisitDaily", b =>
+                {
+                    b.Property<DateOnly>("VisitDate")
+                        .HasColumnType("date")
+                        .HasColumnName("visit_date");
+
+                    b.Property<int>("ConsentedPageViews")
+                        .HasColumnType("integer")
+                        .HasColumnName("consented_page_views");
+
+                    b.Property<int>("PageViews")
+                        .HasColumnType("integer")
+                        .HasColumnName("page_views");
+
+                    b.Property<int>("UniqueVisitors")
+                        .HasColumnType("integer")
+                        .HasColumnName("unique_visitors");
+
+                    b.HasKey("VisitDate");
+
+                    b.ToTable("site_visit_daily");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.Tag", b =>
                 {
                     b.Property<int>("Id")
@@ -1245,6 +1311,17 @@ namespace EmmaLykkeMadBlogApi.Migrations
                     b.Navigation("Revision");
 
                     b.Navigation("SourceImage");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.BlogViewDaily", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.BlogArticle", "BlogArticle")
+                        .WithMany()
+                        .HasForeignKey("BlogArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BlogArticle");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.PopularRecipe", b =>
