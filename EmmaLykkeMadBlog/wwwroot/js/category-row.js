@@ -24,12 +24,13 @@
 
         const focused = document.activeElement;
 
+        list.classList.remove("category-grid");
         list.classList.add("category-fit-measuring");
 
         let visible = 0;
         let used = 0;
         let rows = 1;
-        const maxRows = window.matchMedia("(max-width: 560px)").matches ? 2 : 1;
+        const maxRows = 1;
 
         try {
             for (const item of items) {
@@ -56,9 +57,41 @@
         // Always retain at least the first category.
         visible = Math.max(1, visible);
 
-        // Phones use a fixed grid: at most two rows of three.
-        if (window.matchMedia("(max-width: 560px)").matches) {
-            visible = Math.min(6, items.length);
+        // Narrow screens: equal, centred columns instead of one row.
+        const total = items.length;
+        const phone = window.matchMedia("(max-width: 560px)").matches;
+        const compact = total <= 3
+            ? phone || visible < total
+            : visible <= 2;
+
+        if (compact) {
+            let columns = total <= 3
+                ? total
+                : Math.min(4, Math.floor(total / 2));
+
+            const apply = () => {
+                visible = total <= 3 ? total : columns * 2;
+                list.style.setProperty("--cat-cols", columns);
+                list.dataset.cols = columns;
+                list.classList.add("category-grid", "category-fit-ready");
+                items.forEach((item, index) => {
+                    item.hidden = index >= visible;
+                });
+            };
+
+            const tooWide = () => items.some(item => {
+                const name = item.querySelector(".cat-name");
+                return !item.hidden && name &&
+                    name.getBoundingClientRect().width > item.clientWidth + 0.5;
+            });
+
+            apply();
+
+            // Use fewer columns rather than breaking a long name.
+            while (total >= 4 && columns > 2 && tooWide()) {
+                columns--;
+                apply();
+            }
         }
 
         items.forEach((item, index) => {
