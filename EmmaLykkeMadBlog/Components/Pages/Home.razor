@@ -28,10 +28,9 @@
     <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
             <p class="kicker">Opskrifter fra en klinisk diætist</p>
-            <h1 id="hero-title">Sund mad, der smager af mere</h1>
+            <h1 id="hero-title">Velkommen til mit madunivers</h1>
             <p class="hero-intro">
-                Enkle, nærende opskrifter til hverdagen – udviklet med faglig viden
-                og et stort fokus på smag.
+                Her finder du inspiration til nemme, enkle og næringsrige opskrifter til hverdagen.
             </p>
             <a class="fp-btn" href="/opskrifter">Find opskrifter</a>
         </div>
@@ -187,6 +186,14 @@
     .home {
         --ink: #2b2b28;
         --space-section: var(--section-gap);
+        --fs-small: clamp(.7rem, .657rem + .19vw, .8rem);
+        --fs-body: clamp(.95rem, .929rem + .1vw, 1rem);
+        --fs-intro: clamp(1rem, .893rem + .48vw, 1.25rem);
+        --fs-card-title: clamp(1.15rem, 1.043rem + .48vw, 1.4rem);
+        --fs-lead-title: clamp(1.4rem, .929rem + 2.1vw, 2.5rem);
+        --fs-section: clamp(1.5rem, 1.179rem + 1.43vw, 2.25rem);
+        --fs-category: clamp(1.15rem, .893rem + 1.14vw, 1.75rem);
+        --fs-hero: clamp(2rem, 1.036rem + 4.29vw, 4.25rem);
 
 
         color: var(--ink);
@@ -207,7 +214,7 @@
 
     .home .kicker,
     .home .meta {
-        font-size: .75rem;
+        font-size: var(--fs-small);
         font-weight: 600;
         letter-spacing: .18em;
         text-transform: uppercase;
@@ -241,7 +248,8 @@
     }
 
     .home .hero h1 {
-        font-size: clamp(2.1rem, 4.8vw, 4.25rem);
+        font-size: var(--fs-hero);
+        text-wrap: balance;
         line-height: 1.06;
         letter-spacing: -.01em;
         margin: 1rem 0 1.25rem;
@@ -250,7 +258,7 @@
     .home .hero-intro {
         max-width: 32rem;
         margin: 0 0 2rem;
-        font-size: 1.125rem;
+        font-size: var(--fs-intro);
         line-height: 1.65;
         color: var(--color-muted);
     }
@@ -289,7 +297,7 @@
 
     .home .section-head h2 {
         margin: 0;
-        font-size: clamp(1.6rem, 3vw, 2.25rem);
+        font-size: var(--fs-section);
     }
 
     .home .text-link {
@@ -317,15 +325,16 @@
 
     .home .feature h3 {
         margin: .5rem 0;
-        font-size: 1.4rem;
+        font-size: var(--fs-card-title);
         line-height: 1.2;
     }
 
-    .home .feature-lead h3 { font-size: clamp(1.8rem, 3vw, 2.5rem); }
+    .home .feature-lead h3 { font-size: var(--fs-lead-title); }
 
     .home .feature p {
         max-width: 40rem;
         margin: 0;
+        font-size: var(--fs-body);
         line-height: 1.6;
         color: var(--color-muted);
     }
@@ -375,7 +384,7 @@
 
     .home .cat-name {
         font-family: var(--font-heading);
-        font-size: clamp(1.1rem, 2vw, 1.8rem);
+        font-size: var(--fs-category);
         color: var(--color-primary);
         min-width: 0;
     }
@@ -425,6 +434,7 @@
         margin: 0;
         font-size: 1.05rem;
         color: var(--color-muted);
+    }
 
     /* ---------- Responsive ---------- */
     .home .hero-copy,
@@ -459,6 +469,9 @@
 
 
 
+    .home .recipe-card h3 { font-size: var(--fs-card-title); }
+    .home .recipe-card p { font-size: var(--fs-body); }
+
     @@media (max-width: 900px) {
         .home .hero {
             gap: 1.75rem;
@@ -487,7 +500,7 @@
         }
 
         .home .hero .media {
-            max-width: 28rem;
+            width: min(80%, 20rem);
             margin-inline: auto;
         }
     }
@@ -498,7 +511,6 @@
         }
 
         .home .hero-intro {
-            font-size: 1rem;
             margin-bottom: var(--space-lg);
         }
 
