@@ -9,6 +9,7 @@
 @using Microsoft.AspNetCore.Http
 @inject IBlogApiClient BlogApi
 @inject IHttpContextAccessor HttpContextAccessor
+@inject IBlogViewTracker BlogViewTracker
 
 <PageTitle>@DocumentTitle</PageTitle>
 
@@ -342,6 +343,10 @@
             result.Value,
             Metadata,
             SocialMetadata);
+
+        // One view per visitor per day. Never delays or breaks the page.
+        if (http is not null)
+            await BlogViewTracker.TrackAsync(http, Slug, ct);
     }
 
     private static void SetStatus(

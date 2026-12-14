@@ -151,6 +151,7 @@ builder.Services.AddSingleton<WebsitePaletteClient>();
 builder.Services.AddSingleton<CookieConsentService>();
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();
 builder.Services.AddScoped<IRecipeViewTracker, RecipeViewTracker>();
+builder.Services.AddScoped<IBlogViewTracker, BlogViewTracker>();
 // Site-wide statistics: counted in memory here and sent to the API in batches.
 builder.Services.AddHttpClient<ISiteStatisticsApiClient, SiteStatisticsApiClient>(client =>
 {
@@ -254,18 +255,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.Use(async (context, next) =>
-{
-    if (HttpMethods.IsGet(context.Request.Method) &&
-        context.Request.Path.StartsWithSegments("/opskrift"))
-    {
-        context.RequestServices
-            .GetRequiredService<IVisitorIdService>()
-            .Prepare(context);
-    }
-
-    await next();
-});
+// Counts page opens and crawler requests in memory. Also prepares the visitor id for recipe pages, as before.
+app.UseMiddleware<SiteTrafficMiddleware>();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();

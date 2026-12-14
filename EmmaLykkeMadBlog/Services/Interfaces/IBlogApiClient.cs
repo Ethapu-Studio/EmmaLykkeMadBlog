@@ -28,4 +28,10 @@ public interface IBlogApiClient
     Task<HttpResponseMessage> OpenPublishedImageAsync(
         string imageId,
         CancellationToken ct);
+
+    // Counts one view of a published article. Only a daily visitor value is sent, never an address.
+    Task<ApiStatus> TrackViewAsync(
+        string slug,
+        string visitorId,
+        CancellationToken ct);
 }

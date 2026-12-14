@@ -26,7 +26,17 @@ public sealed class SiteStatisticsFlusher(
                 var api = scope.ServiceProvider.GetRequiredService<ISiteStatisticsApiClient>();
                 var status = await api.SendSiteVisitsAsync(batch, ct);
 
-                if (status == ApiStatus.Ok) return true;
+                if (status == ApiStatus.Ok)
+                {
+                    logger.LogInformation(
+                        "Site statistics sent: {Days} day(s), {PageViews} page views, {Consented} consented, {NewUnique} new unique, {Crawlers} crawler requests",
+                        batch.Days.Count,
+                        batch.Days.Sum(d => d.PageViews),
+                        batch.Days.Sum(d => d.ConsentedPageViews),
+                        batch.Days.Sum(d => d.NewUniqueVisitors),
+                        batch.Days.Sum(d => d.Crawlers.Sum(c => c.Requests)));
+                    return true;
+                }
 
                 collector.Restore(batch);
                 logger.LogWarning("Statistics batch was not accepted ({Status}); the counts are kept for the next try", status);

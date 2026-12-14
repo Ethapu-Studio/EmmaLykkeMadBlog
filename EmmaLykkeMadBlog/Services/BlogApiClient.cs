@@ -88,6 +88,25 @@ public sealed class BlogApiClient(
             "api/blog/categories",
             ct);
 
+    public Task<ApiStatus> TrackViewAsync(
+        string slug,
+        string visitorId,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(slug) ||
+            slug.Length > BlogRules.MaxTitleLength ||
+            slug.Any(char.IsControl))
+        {
+            return Task.FromResult(ApiStatus.NotFound);
+        }
+
+        return PostAsync(
+            "blog.view",
+            "api/blog/articles/" + Uri.EscapeDataString(slug) + "/view",
+            new BlogViewRequest { VisitorId = visitorId },
+            ct);
+    }
+
     private static bool ValidFilter(
         string? value,
         int maximum) =>

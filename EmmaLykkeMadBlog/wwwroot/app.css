@@ -1677,3 +1677,30 @@ div.cookie-category {
         grid-column: auto;
     }
 }
+
+/* Two-column recipe results on phones */
+@media (max-width: 560px) {
+    .home .latest .recipe-grid,
+    .opskrifter .recipe-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem 1rem;
+    }
+
+    .home .latest .recipe-card h3,
+    .opskrifter .recipe-card h3 {
+        font-size: clamp(.95rem, 4.2vw, 1.15rem);
+        overflow-wrap: break-word;
+        hyphens: auto;
+    }
+
+    .home .latest .recipe-card .meta,
+    .opskrifter .recipe-card .meta {
+        font-size: .68rem;
+        letter-spacing: .08em;
+    }
+
+    .home .latest .recipe-card p,
+    .opskrifter .recipe-card p {
+        display: none;
+    }
+}
