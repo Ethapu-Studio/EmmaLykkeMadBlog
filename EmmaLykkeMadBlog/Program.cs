@@ -135,6 +135,15 @@ builder.Services.AddHttpClient<IAdminTaxonomyApiClient, AdminTaxonomyApiClient>(
         UseCookies = false
     });
 
+// Statistics popup (administrator only): same safety settings as the other admin clients.
+builder.Services.AddHttpClient<IAdminStatisticsApiClient, AdminStatisticsApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -265,6 +274,7 @@ app.MapPortraitEndpoints();
 app.MapRecipeCropEndpoints();
 app.MapWebsitePaletteEndpoints();
 app.MapTaxonomyEndpoints();
+app.MapStatisticsEndpoints();
 app.MapRecipeReferenceEndpoints();
 app.MapBlogEndpoints();
 app.MapSitemapEndpoints();

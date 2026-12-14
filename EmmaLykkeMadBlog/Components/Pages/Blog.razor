@@ -86,7 +86,6 @@
 <div class="blog-overview page-shell">
 
     <header class="blog-intro">
-        <p class="blog-kicker">Mad, kost og ernæring</p>
         <h1>Blog</h1>
         <p>
             Blogindlæg og faglige guides fra
@@ -109,18 +108,18 @@
                    value="@ActiveCategory" />
         }
 
-        <label for="blog-search-input">Søg i blogindlæg</label>
-
-        <div class="blog-search-row">
+        <label class="op-field op-search">
+            <span class="op-label">Søg</span>
             <input id="blog-search-input"
                    type="search"
                    name="soeg"
                    value="@ActiveSearch"
                    maxlength="200"
-                   placeholder="Hvad vil du læse om?" />
+                   placeholder="Hvad vil du læse om?"
+                   autocomplete="off" />
+        </label>
 
-            <button type="submit">Søg</button>
-        </div>
+        <button type="submit">Søg</button>
 
         @if (!string.IsNullOrEmpty(ActiveSearch))
         {
@@ -503,61 +502,81 @@
         overflow-wrap: anywhere;
     }
 
-    .blog-intro {
-        max-width: 46rem;
-        margin: 0 auto clamp(2rem, 5vw, 3.5rem);
-        text-align: center;
-    }
-
     .blog-intro h1 {
-        margin: .5rem 0 1rem;
-    }
-
-    .blog-intro > p:last-child {
-        max-width: 38rem;
-        margin-inline: auto;
-        line-height: 1.7;
-    }
-
-    .blog-kicker {
+        margin: 0;
+        font-family: var(--font-heading);
+        font-weight: 500;
+        font-size: clamp(2.25rem, 4.6vw, 3.5rem);
+        line-height: 1.08;
         color: var(--color-primary);
-        font-size: .8rem;
-        font-weight: 600;
-        letter-spacing: .12em;
-        text-transform: uppercase;
+    }
+
+    .blog-intro p {
+        margin: .75rem 0 0;
+        color: var(--color-muted);
     }
 
     .blog-search {
-        max-width: 42rem;
-        margin: 0 auto 2rem;
-    }
-
-    .blog-search label {
-        display: block;
-        margin-bottom: .5rem;
-        font-weight: 600;
-    }
-
-    .blog-search-row {
         display: flex;
-        align-items: stretch;
-        gap: .65rem;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 1rem 1.25rem;
+        margin: 2rem 0 1.5rem;
+    }
+
+    .blog-search .op-field {
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        min-width: 0;
+    }
+
+    .blog-search .op-search {
+        flex: 1 1 18rem;
+    }
+
+    .blog-search .op-label {
+        font-size: .75rem;
+        font-weight: 600;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: var(--color-muted);
     }
 
     .blog-search input[type="search"] {
-        flex: 1 1 auto;
         width: 100%;
         min-width: 0;
-        min-height: 46px;
-        padding: .65rem .85rem;
+        min-height: var(--control-height);
+        box-sizing: border-box;
+        padding: .6rem .9rem;
         border: 1px solid var(--color-border);
         border-radius: 4px;
         background: var(--color-surface);
-        color: inherit;
+        color: #2b2b28;
         font: inherit;
+        font-size: 1rem;
     }
 
-    .blog-search button,
+    .blog-search button[type="submit"] {
+        min-height: 2.9rem;
+        padding: .6rem 1.6rem;
+        border: 0;
+        border-radius: 4px;
+        background: var(--color-primary);
+        color: #fff;
+        font: inherit;
+        font-size: .85rem;
+        font-weight: 600;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .blog-search button[type="submit"]:hover {
+        background: var(--color-primary-hover);
+    }
+
     .blog-pagination a {
         display: inline-flex;
         justify-content: center;
@@ -576,41 +595,38 @@
     .blog-reset {
         display: inline-flex;
         align-items: center;
+        flex-basis: 100%;
         min-height: 44px;
         color: var(--color-primary);
-    }
-
-    .blog-categories {
-        margin-bottom: clamp(2rem, 5vw, 3rem);
     }
 
     .blog-categories ul {
         display: flex;
         flex-wrap: wrap;
-        justify-content: center;
-        gap: .6rem;
-        padding: 0;
-        margin: 0;
+        gap: .5rem 1.75rem;
+        margin: 0 0 2.5rem;
+        padding: 1rem 0;
         list-style: none;
+        border-top: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--color-border);
     }
 
     .blog-category {
         display: inline-flex;
         align-items: center;
-        min-height: 44px;
-        padding: .5rem 1rem;
-        border: 1px solid var(--color-border);
-        border-radius: 4px;
-        color: var(--color-primary);
-        background: var(--color-surface);
+        min-height: var(--control-height);
+        font-family: var(--font-heading);
+        font-size: 1.15rem;
+        color: var(--color-muted);
         text-decoration: none;
     }
 
+    .blog-category:hover,
     .blog-category.is-current {
-        border-color: var(--color-primary);
-        background: var(--color-primary);
-        color: var(--color-surface);
-        font-weight: 600;
+        color: var(--color-primary);
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 6px;
     }
 
     .blog-featured {
@@ -683,21 +699,29 @@
         .blog-grid {
             grid-template-columns: minmax(0, 1fr);
         }
-
-        .blog-search-row {
-            gap: .5rem;
-        }
-
-        .blog-search button {
-            padding-inline: 1rem;
-        }
-
-        .blog-categories ul {
-            justify-content: flex-start;
-        }
     }
 
 
 
 
+    @@media (max-width: 560px) {
+        .blog-search {
+            gap: .75rem;
+            margin-top: var(--space-lg);
+        }
+
+        .blog-search .op-search {
+            flex-basis: 12rem;
+        }
+
+        .blog-categories ul {
+            gap: .25rem 1rem;
+            margin-bottom: 1.75rem;
+            padding-block: var(--space-sm);
+        }
+
+        .blog-category {
+            font-size: 1rem;
+        }
+    }
 </style>

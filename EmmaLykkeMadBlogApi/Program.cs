@@ -174,6 +174,8 @@ builder.Services.AddSingleton<IBlogViewBuffer, BlogViewBuffer>();
 builder.Services.AddHostedService<StatisticsFlushService>();
 builder.Services.AddScoped<ISiteStatisticsService, SiteStatisticsService>();
 builder.Services.AddScoped<ISiteStatisticsRepository, SiteStatisticsRepository>();
+builder.Services.AddScoped<IAdminStatisticsService, AdminStatisticsService>();
+builder.Services.AddScoped<IAdminStatisticsRepository, AdminStatisticsRepository>();
 
 // Recipe images: where they are stored, how they are checked, and the service behind the image endpoints.
 builder.Services.Configure<MediaOptions>(builder.Configuration.GetSection(MediaOptions.SectionName));
