@@ -56,6 +56,11 @@
         // Always retain at least the first category.
         visible = Math.max(1, visible);
 
+        // Phones use a fixed grid: at most two rows of three.
+        if (window.matchMedia("(max-width: 560px)").matches) {
+            visible = Math.min(6, items.length);
+        }
+
         items.forEach((item, index) => {
             item.hidden = index >= visible;
         });
