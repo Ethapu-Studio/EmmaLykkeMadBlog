@@ -28,6 +28,8 @@
 
         let visible = 0;
         let used = 0;
+        let rows = 1;
+        const maxRows = window.matchMedia("(max-width: 560px)").matches ? 2 : 1;
 
         try {
             for (const item of items) {
@@ -38,9 +40,13 @@
                     used + itemWidth + (visible ? gap : 0);
 
                 // Allow a small rounding safety margin.
-                if (visible && required > width - 1) break;
-
-                used = required;
+                if (used && required > width - 1) {
+                    if (rows === maxRows) break;
+                    rows++;
+                    used = itemWidth;
+                } else {
+                    used = required;
+                }
                 visible++;
             }
         } finally {
