@@ -13,6 +13,35 @@
 {
     <HeadContent>
         <meta name="description" content="@recipe.ShortDescription" />
+        @if (PublicWebsiteUrls.Recipe(recipe.Slug) is { } canonicalUrl)
+        {
+            <link rel="canonical" href="@canonicalUrl" />
+            <meta property="og:type" content="article" />
+            <meta property="og:locale" content="da_DK" />
+            <meta property="og:site_name" content="Emma Lykke" />
+            <meta property="og:url" content="@canonicalUrl" />
+            <meta property="og:title" content="@recipe.Title" />
+            <meta property="og:description" content="@recipe.ShortDescription" />
+
+            @if (EmmaLykkeMadBlog.Services.RecipeStructuredData.PrimaryImage(recipe) is { } socialImage)
+            {
+                <meta property="og:image" content="@socialImage.Url" />
+                <meta property="og:image:type" content="image/webp" />
+                <meta property="og:image:width" content="@socialImage.Width" />
+                <meta property="og:image:height" content="@socialImage.Height" />
+                <meta property="og:image:alt" content="@socialImage.Alt" />
+                <meta name="twitter:card" content="summary_large_image" />
+            }
+            else
+            {
+                <meta name="twitter:card" content="summary" />
+            }
+        }
+
+        @if (EmmaLykkeMadBlog.Services.RecipeStructuredData.Create(recipe) is { } structuredData)
+        {
+            <script type="application/ld+json">@((Microsoft.AspNetCore.Components.MarkupString)structuredData)</script>
+        }
     </HeadContent>
 }
 

@@ -144,6 +144,15 @@ builder.Services.AddHttpClient<IAdminStatisticsApiClient, AdminStatisticsApiClie
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 
+// Favorites (signed-in visitors): same safety settings as the admin clients. The token is attached per request.
+builder.Services.AddHttpClient<IFavoriteApiClient, FavoriteApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+
 // Anonymous view counting. The visitor service keeps the daily salt in memory, so it must be a singleton.
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -161,6 +170,7 @@ builder.Services.AddSingleton<CookieConsentService>();
 builder.Services.AddSingleton<IVisitorIdService, VisitorIdService>();
 builder.Services.AddScoped<IRecipeViewTracker, RecipeViewTracker>();
 builder.Services.AddScoped<IBlogViewTracker, BlogViewTracker>();
+builder.Services.AddScoped<IFavoriteState, FavoriteState>();
 // Site-wide statistics: counted in memory here and sent to the API in batches.
 builder.Services.AddHttpClient<ISiteStatisticsApiClient, SiteStatisticsApiClient>(client =>
 {
@@ -269,6 +279,7 @@ app.UseMiddleware<SiteTrafficMiddleware>();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+app.MapFavoriteEndpoints();
 app.MapConsentEndpoints();
 app.MapPortraitEndpoints();
 app.MapRecipeCropEndpoints();

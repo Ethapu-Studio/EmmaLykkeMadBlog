@@ -85,6 +85,12 @@ builder.Services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Favorites: at most 120 requests a minute per signed-in user.
+    options.AddPolicy("favorites", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+
     options.AddPolicy("admin", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
@@ -151,6 +157,8 @@ builder.Services.AddScoped<IRecipeRepository, RecipeRepository>();
 builder.Services.AddScoped<IRecipeService, RecipeService>();
 builder.Services.AddScoped<IRecipeViewService, RecipeViewService>();
 builder.Services.AddScoped<IRecipeViewRepository, RecipeViewRepository>();
+builder.Services.AddScoped<IFavoriteService, FavoriteService>();
+builder.Services.AddScoped<IFavoriteRepository, FavoriteRepository>();
 builder.Services.AddSingleton<IRecipeViewBuffer, RecipeViewBuffer>();
 builder.Services.AddHostedService<RecipeViewFlushService>();
 builder.Services.AddScoped<IPopularRecipeService, PopularRecipeService>();

@@ -31,6 +31,7 @@ public partial class EmmaLykkeMadDbContext : IdentityDbContext<AppUser, Identity
         public virtual DbSet<RecipeIngredient> RecipeIngredient { get; set; } = null!;
         public virtual DbSet<RecipeStep> RecipeStep { get; set; } = null!;
         public virtual DbSet<RecipeTip> RecipeTip { get; set; } = null!;
+        public virtual DbSet<RecipeFavorite> RecipeFavorite { get; set; } = null!;
         public virtual DbSet<RecipeViewDaily> RecipeViewDaily { get; set; } = null!;
         public virtual DbSet<BlogViewDaily> BlogViewDaily { get; set; } = null!;
         public virtual DbSet<SiteVisitDaily> SiteVisitDaily { get; set; } = null!;

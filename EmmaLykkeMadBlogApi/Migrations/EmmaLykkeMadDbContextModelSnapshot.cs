@@ -17,7 +17,7 @@ namespace EmmaLykkeMadBlogApi.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -738,6 +738,27 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeFavorite", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipe_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("UserId", "RecipeId");
+
+                    b.HasIndex("RecipeId");
+
+                    b.ToTable("recipe_favorite");
+                });
+
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
                 {
                     b.Property<int>("Id")
@@ -1374,6 +1395,25 @@ namespace EmmaLykkeMadBlogApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Recipe");
+                });
+
+            modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeFavorite", b =>
+                {
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.Recipe", "Recipe")
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EmmaLykkeMadBlog.Infrastructure.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("EmmaLykkeMadBlog.Infrastructure.Models.RecipeImage", b =>
