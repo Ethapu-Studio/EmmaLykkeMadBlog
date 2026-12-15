@@ -1,0 +1,371 @@
+<dialog class="auth-dialog stats-dialog"
+        data-stats-dialog
+        aria-labelledby="stats-title">
+
+    <div class="auth-panel">
+
+        <button type="button"
+                class="auth-close"
+                data-stats-close>
+            Luk
+        </button>
+
+        <p class="auth-kicker">Administration</p>
+
+        <h2 id="stats-title">
+            Statistik
+        </h2>
+
+        <p class="auth-hint">
+            Besøgstal for hjemmesiden. Tallene er højst
+            <span data-stats-delay>3</span> minutter gamle.
+        </p>
+
+        <div class="stats-switch"
+             role="group"
+             aria-label="Vælg periode">
+
+            <button type="button"
+                    data-stats-period="7"
+                    aria-pressed="false">
+                7 dage
+            </button>
+
+            <button type="button"
+                    data-stats-period="30"
+                    aria-pressed="true">
+                30 dage
+            </button>
+
+            <button type="button"
+                    data-stats-period="90"
+                    aria-pressed="false">
+                90 dage
+            </button>
+
+        </div>
+
+        <div class="stats-tabs"
+             role="tablist"
+             aria-label="Statistik">
+
+            <button type="button"
+                    role="tab"
+                    id="stats-tab-overview"
+                    data-stats-tab="overview"
+                    aria-controls="stats-panel-overview"
+                    aria-selected="true">
+                Overblik
+            </button>
+
+            <button type="button"
+                    role="tab"
+                    id="stats-tab-recipes"
+                    data-stats-tab="recipes"
+                    aria-controls="stats-panel-recipes"
+                    aria-selected="false"
+                    tabindex="-1">
+                Opskrifter
+            </button>
+
+            <button type="button"
+                    role="tab"
+                    id="stats-tab-blog"
+                    data-stats-tab="blog"
+                    aria-controls="stats-panel-blog"
+                    aria-selected="false"
+                    tabindex="-1">
+                Blog
+            </button>
+
+            <button type="button"
+                    role="tab"
+                    id="stats-tab-crawlers"
+                    data-stats-tab="crawlers"
+                    aria-controls="stats-panel-crawlers"
+                    aria-selected="false"
+                    tabindex="-1">
+                Crawlere
+            </button>
+
+        </div>
+
+        <p class="auth-msg"
+           data-kind="error"
+           role="alert"
+           data-stats-error
+           hidden>
+        </p>
+
+        <button type="button"
+                class="auth-link"
+                data-stats-retry
+                hidden>
+            Prøv igen
+        </button>
+
+        <p class="auth-hint"
+           role="status"
+           aria-live="polite"
+           data-stats-status>
+        </p>
+
+        <div role="tabpanel"
+             id="stats-panel-overview"
+             aria-labelledby="stats-tab-overview"
+             data-stats-panel="overview"
+             tabindex="0">
+        </div>
+
+        <div role="tabpanel"
+             id="stats-panel-recipes"
+             aria-labelledby="stats-tab-recipes"
+             data-stats-panel="recipes"
+             tabindex="0"
+             hidden>
+        </div>
+
+        <div role="tabpanel"
+             id="stats-panel-blog"
+             aria-labelledby="stats-tab-blog"
+             data-stats-panel="blog"
+             tabindex="0"
+             hidden>
+        </div>
+
+        <div role="tabpanel"
+             id="stats-panel-crawlers"
+             aria-labelledby="stats-tab-crawlers"
+             data-stats-panel="crawlers"
+             tabindex="0"
+             hidden>
+        </div>
+
+        <p class="auth-hint stats-footnote"
+           data-stats-footnote>
+        </p>
+
+    </div>
+
+</dialog>
+
+<style>
+    .stats-dialog {
+        box-sizing: border-box;
+        width: min(820px, calc(100% - 32px));
+        max-width: calc(100% - 32px);
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        margin: auto;
+        padding: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .stats-dialog .auth-panel {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+    }
+
+    .stats-dialog [hidden] {
+        display: none !important;
+    }
+
+    .stats-dialog .stats-switch {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 1.25rem 0 .75rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .stats-dialog .stats-switch button {
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 44px;
+        padding: .65rem .5rem;
+        border: 0;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .stats-dialog .stats-switch button[aria-pressed="true"] {
+        background: var(--color-primary);
+        color: #fff;
+    }
+
+    .stats-dialog .stats-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem 1.25rem;
+        margin: 0 0 1.25rem;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .stats-dialog .stats-tabs button {
+        min-height: 44px;
+        padding: .5rem .15rem;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--color-muted);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .stats-dialog .stats-tabs button[aria-selected="true"] {
+        border-bottom-color: var(--color-primary);
+        color: var(--color-primary);
+    }
+
+    .stats-dialog .stats-cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .75rem;
+        margin-bottom: 1rem;
+    }
+
+    .stats-dialog .stats-card {
+        display: flex;
+        flex-direction: column;
+        gap: .2rem;
+        min-width: 0;
+        padding: .85rem 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 4px;
+    }
+
+    .stats-dialog .stats-card-label {
+        color: var(--color-muted);
+        font-size: .72rem;
+        font-weight: 600;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+    }
+
+    .stats-dialog .stats-card-value {
+        color: var(--color-primary);
+        font-family: var(--font-heading);
+        font-size: 1.85rem;
+        font-weight: 500;
+        line-height: 1.15;
+    }
+
+    .stats-dialog .stats-card-note {
+        color: var(--color-muted);
+        font-size: .8rem;
+    }
+
+    .stats-dialog .stats-note {
+        margin: .75rem 0 0;
+    }
+
+    .stats-dialog .stats-heading {
+        margin: 1.5rem 0 .5rem;
+        color: var(--color-primary);
+        font-family: var(--font-heading);
+        font-size: 1.2rem;
+        font-weight: 500;
+    }
+
+    .stats-dialog .stats-totals {
+        margin: 0 0 .5rem;
+        color: var(--color-primary);
+        font-weight: 600;
+    }
+
+    .stats-dialog .stats-chart {
+        margin: 1.25rem 0;
+    }
+
+    .stats-dialog .stats-chart-title {
+        margin: 0 0 .5rem;
+        color: var(--color-muted);
+        font-size: .8rem;
+        font-weight: 600;
+    }
+
+    .stats-dialog .stats-bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 8rem;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .stats-dialog .stats-bar {
+        flex: 1 1 0;
+        min-width: 1px;
+        border-radius: 2px 2px 0 0;
+        background: var(--color-primary);
+        opacity: .85;
+    }
+
+    .stats-dialog .stats-axis {
+        display: flex;
+        justify-content: space-between;
+        margin-top: .25rem;
+        color: var(--color-muted);
+        font-size: .75rem;
+    }
+
+    .stats-dialog .stats-table-wrap {
+        max-height: 20rem;
+        overflow: auto;
+        border-top: 1px solid var(--color-border);
+    }
+
+    .stats-dialog .stats-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: .9rem;
+    }
+
+    .stats-dialog .stats-table th,
+    .stats-dialog .stats-table td {
+        padding: .55rem .5rem;
+        border-bottom: 1px solid var(--color-border);
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .stats-dialog .stats-table th {
+        position: sticky;
+        top: 0;
+        background: var(--color-surface);
+        color: var(--color-muted);
+        font-size: .72rem;
+        font-weight: 600;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .stats-dialog .stats-table .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .stats-dialog .stats-table a {
+        color: var(--color-primary);
+        overflow-wrap: anywhere;
+    }
+
+    .stats-dialog .stats-footnote {
+        margin-top: 1.5rem;
+    }
+
+    @@media (max-width: 620px) {
+        .stats-dialog .stats-cards {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
