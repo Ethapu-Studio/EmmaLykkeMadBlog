@@ -12,7 +12,7 @@
 @if (recipe is not null)
 {
     <HeadContent>
-        <meta name="description" content="@recipe.ShortDescription" />
+        <meta name="description" content="@(EmmaLykkeMadBlog.Services.RecipeStructuredData.MetaDescription(recipe))" />
         @if (PublicWebsiteUrls.Recipe(recipe.Slug) is { } canonicalUrl)
         {
             <link rel="canonical" href="@canonicalUrl" />
@@ -21,7 +21,7 @@
             <meta property="og:site_name" content="Emma Lykke" />
             <meta property="og:url" content="@canonicalUrl" />
             <meta property="og:title" content="@recipe.Title" />
-            <meta property="og:description" content="@recipe.ShortDescription" />
+            <meta property="og:description" content="@(EmmaLykkeMadBlog.Services.RecipeStructuredData.MetaDescription(recipe))" />
 
             @if (EmmaLykkeMadBlog.Services.RecipeStructuredData.PrimaryImage(recipe) is { } socialImage)
             {

@@ -16,6 +16,27 @@ public static partial class PublicWebsiteUrls
 
     public const string Sitemap = Origin + "/sitemap.xml";
 
+    /// <summary>
+    /// A category page is only offered to search engines, and listed in the
+    /// sitemap, once it holds at least this many recipes.
+    /// </summary>
+    public const int MinRecipesForIndexableCategory = 3;
+
+    /// <summary>
+    /// Public address of the recipe list, optionally for one category.
+    /// Returns null when the category is not a valid slug.
+    /// Sorting and paging are deliberately not part of this address.
+    /// </summary>
+    public static string? RecipeListing(string? category)
+    {
+        if (string.IsNullOrEmpty(category))
+            return Recipes;
+
+        return IsValidSlug(category)
+            ? Recipes + "?kategori=" + Uri.EscapeDataString(category)
+            : null;
+    }
+
     public static string? Recipe(string? slug) =>
         IsValidSlug(slug)
             ? Origin + "/opskrift/" + Uri.EscapeDataString(slug!)

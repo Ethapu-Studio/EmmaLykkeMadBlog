@@ -5,10 +5,14 @@
 @using EmmaLykkeMadBlog.Utility.Models
 @inject IRecipeApiClient RecipeApi
 
-<PageTitle>Opskrifter – Emma Lykke</PageTitle>
+<PageTitle>@PageTitleText</PageTitle>
 <HeadContent>
-    <meta name="description" content="Find sunde, nærende opskrifter fra Emma Lykke, autoriseret klinisk diætist. Søg, filtrer og sortér." />
-    @if (search is not null || selectedTags.Length > 0 || invalidTagSelection || (list?.Page ?? 1) > 1)
+    <meta name="description" content="@MetaDescriptionText" />
+    @if (CanonicalUrl is { } canonicalUrl)
+    {
+        <link rel="canonical" href="@canonicalUrl" />
+    }
+    @if (!IsIndexable)
     {
         <meta name="robots" content="noindex, follow" />
     }
@@ -17,7 +21,7 @@
 <div class="opskrifter page-shell">
 
     <header class="op-head">
-        <h1>Opskrifter</h1>
+        <h1>@HeadingText</h1>
         @if (list is not null)
         {
             <p class="op-summary">@SummaryText()</p>
@@ -294,6 +298,14 @@
 
     private bool taxonomyAvailable;
 
+    private IReadOnlyList<RecipeCategoryResponse> categories = [];
+    private RecipeCategoryResponse? currentCategory;
+
+    // A category page is only offered to search engines once it has
+    // enough recipes to stand on its own. The limit lifts itself as
+    // recipes are added.
+    private const int MinRecipesForIndexableCategory = PublicWebsiteUrls.MinRecipesForIndexableCategory;
+
     private bool invalidTagSelection;
     private string? search;
     private string? category;
@@ -336,6 +348,14 @@
             .Select(t => new RecipeTagResponse(t.Name, t.Slug))
             .ToArray();
 
+        categories = taxonomyAvailable
+            ? taxonomy.Value!.Categories
+            : Array.Empty<RecipeCategoryResponse>();
+
+        currentCategory = category is null
+            ? null
+            : categories.FirstOrDefault(c => c.Slug == category);
+
         // Malformed input must not silently broaden results.
         if (invalidTagSelection)
         {
@@ -360,6 +380,44 @@
             CancellationToken.None,
             selectedTags);
         list = result.Status == ApiStatus.Ok ? result.Value : null;
+    }
+
+    private bool IsIndexable =>
+        search is null &&
+        selectedTags.Length == 0 &&
+        !invalidTagSelection &&
+        (list?.Page ?? 1) <= 1 &&
+        (category is null ||
+         (currentCategory is { } indexed &&
+          indexed.RecipeCount >= MinRecipesForIndexableCategory));
+
+    // Sorting and paging never create a new canonical address.
+    private string? CanonicalUrl =>
+        IsIndexable
+            ? PublicWebsiteUrls.RecipeListing(category)
+            : null;
+
+    private string PageTitleText =>
+        currentCategory is { } titled
+            ? $"{titled.Name} – opskrifter – Emma Lykke"
+            : "Opskrifter – Emma Lykke";
+
+    private string HeadingText =>
+        currentCategory?.Name ?? "Opskrifter";
+
+    private string MetaDescriptionText
+    {
+        get
+        {
+            if (currentCategory is not { } described)
+            {
+                return "Find sunde, nærende opskrifter fra Emma Lykke, autoriseret klinisk diætist. Søg, filtrer og sortér.";
+            }
+
+            var noun = described.RecipeCount == 1 ? "opskrift" : "opskrifter";
+
+            return $"Find {described.RecipeCount} {noun} i kategorien {described.Name} fra Emma Lykke, autoriseret klinisk diætist.";
+        }
     }
 
     private IEnumerable<SortOption> VisibleSortOptions() =>

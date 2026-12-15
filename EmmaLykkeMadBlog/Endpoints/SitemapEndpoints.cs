@@ -44,6 +44,7 @@ public static class SitemapEndpoints
     private static async Task GetSitemapAsync(
         HttpContext http,
         ISitemapApiClient api,
+        IRecipeApiClient recipes,
         ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
@@ -76,7 +77,15 @@ public static class SitemapEndpoints
                 return;
             }
 
-            var document = CreateDocument(entries, ct);
+            var categoryUrls = await GetCategoryUrlsAsync(
+                recipes,
+                loggerFactory,
+                ct);
+
+            var document = CreateDocument(
+                entries,
+                categoryUrls,
+                ct);
 
             if (document is null)
             {
@@ -102,12 +111,44 @@ public static class SitemapEndpoints
         }
     }
 
+    private static async Task<IReadOnlyList<string>> GetCategoryUrlsAsync(
+        IRecipeApiClient recipes,
+        ILoggerFactory loggerFactory,
+        CancellationToken ct)
+    {
+        var taxonomy = await recipes.GetTaxonomyAsync(ct);
+
+        if (taxonomy.Status != ApiStatus.Ok ||
+            taxonomy.Value is null)
+        {
+            // The sitemap stays valid without category pages;
+            // they are left out until the data is available again.
+            loggerFactory
+                .CreateLogger("SitemapEndpoints")
+                .LogWarning(
+                    "Sitemap generated without recipe categories: taxonomy unavailable");
+
+            return [];
+        }
+
+        return taxonomy.Value.Categories
+            .Where(c => PublicWebsiteUrls.IsValidSlug(c.Slug))
+            .Where(c => c.RecipeCount >=
+                PublicWebsiteUrls.MinRecipesForIndexableCategory)
+            .Select(c => PublicWebsiteUrls.RecipeListing(c.Slug))
+            .Where(u => u is not null)
+            .Select(u => u!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     private static byte[]? CreateDocument(
         IReadOnlyList<SitemapContentEntry> entries,
+        IReadOnlyList<string> categoryUrls,
         CancellationToken ct)
     {
         if (entries.Count >
-            SitemapRules.MaxDocumentUrls - PermanentUrls.Length)
+            SitemapRules.MaxDocumentUrls - PermanentUrls.Length - categoryUrls.Count)
         {
             return null;
         }
@@ -139,6 +180,14 @@ public static class SitemapEndpoints
                     return null;
 
                 WriteEntry(writer, url, null);
+            }
+
+            foreach (var categoryUrl in categoryUrls)
+            {
+                if (!seen.Add(categoryUrl))
+                    return null;
+
+                WriteEntry(writer, categoryUrl, null);
             }
 
             foreach (var entry in entries)

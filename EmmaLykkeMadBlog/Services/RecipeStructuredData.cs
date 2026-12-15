@@ -60,6 +60,39 @@ public static class RecipeStructuredData
             RecipeImageSpec.MainHeight);
     }
 
+    private const int MetaDescriptionMaxLength = 155;
+
+    /// <summary>
+    /// Meta description for the recipe page: the start of the recipe's own
+    /// introduction (or the short description when there is none), cut at a
+    /// word boundary so search results are not truncated mid-word.
+    /// </summary>
+    public static string MetaDescription(RecipeDetailResponse recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+
+        var source = !string.IsNullOrWhiteSpace(recipe.Introduction)
+            ? recipe.Introduction
+            : recipe.ShortDescription;
+
+        var text = string.Join(
+            " ",
+            (source ?? "").Split(
+                (char[]?)null,
+                StringSplitOptions.RemoveEmptyEntries));
+
+        if (text.Length <= MetaDescriptionMaxLength)
+            return text;
+
+        // Leave room for the ellipsis.
+        var cut = text.LastIndexOf(' ', MetaDescriptionMaxLength - 2);
+
+        if (cut < MetaDescriptionMaxLength / 2)
+            cut = MetaDescriptionMaxLength - 1;
+
+        return text[..cut].TrimEnd(' ', ',', '.', ';', ':', '-') + "\u2026";
+    }
+
     public static string? Create(RecipeDetailResponse recipe)
     {
         ArgumentNullException.ThrowIfNull(recipe);
