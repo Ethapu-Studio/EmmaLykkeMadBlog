@@ -165,12 +165,8 @@
                 }
             }
 
-            <button type="submit">Søg</button>
-        </form>
-
-        @* "Mine favoritter" is visible to everyone. Signed in, it narrows the list to the visitor's own favorites.
-           Signed out, it opens the login popup. It keeps the search, category, tags and sorting. *@
-        <div class="op-quick">
+            @* "Mine favoritter" is visible to everyone. Signed in, it narrows the list to the visitor's own favorites.
+               Signed out, it opens the login popup. It keeps the search, category, tags and sorting. *@
             @if (isSignedIn)
             {
                 <a class="op-fav-chip"
@@ -187,7 +183,8 @@
                     <span>Mine favoritter</span>
                 </a>
             }
-        </div>
+            <button type="submit">Søg</button>
+        </form>
 
         @if (selectedTags.Length > 0)
         {
@@ -639,13 +636,6 @@
     .opskrifter button[type="submit"]:hover { background: var(--color-primary-hover); }
 
     /* ---------- "Mine favoritter" ---------- */
-    .opskrifter .op-quick {
-        display: flex;
-        flex-wrap: wrap;
-        gap: .5rem .75rem;
-        margin: 0 0 1.5rem;
-    }
-
     .opskrifter .op-fav-chip {
         display: inline-flex;
         align-items: center;
@@ -780,17 +770,6 @@
     }
 
     @@media (max-width: 560px) {
-        .opskrifter .op-form {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: .75rem;
-            margin-top: var(--space-lg);
-        }
-
-        .opskrifter .op-search {
-            grid-column: 1 / -1;
-        }
-
         .opskrifter .op-categories ul {
             gap: .25rem 1rem;
             margin-bottom: 1.75rem;
@@ -799,6 +778,81 @@
 
         .opskrifter .op-categories a {
             font-size: 1rem;
+        }
+    }
+    /* ---------- Search form layout ---------- */
+    /* Wide screens: everything on one line, with slightly smaller controls. */
+    @@media (min-width: 721px) {
+        .opskrifter .op-form {
+            flex-wrap: nowrap;
+            gap: .75rem;
+        }
+
+        .opskrifter .op-form > .op-search {
+            flex: 1 1 12rem;
+            min-width: 8rem;
+        }
+
+        .opskrifter .op-form > .op-field:not(.op-search) {
+            flex: 0 0 8.5rem;
+        }
+
+        .opskrifter .op-form input[type="search"],
+        .opskrifter .op-form select {
+            min-height: 2.5rem;
+            padding: .4rem .75rem;
+            font-size: .95rem;
+        }
+
+        .opskrifter .op-form .rt-filter-trigger,
+        .opskrifter .op-form .op-fav-chip {
+            min-height: 2.5rem;
+            padding: .4rem .8rem;
+        }
+
+        .opskrifter .op-form .op-fav-chip {
+            font-size: .8rem;
+            letter-spacing: .04em;
+        }
+
+        .opskrifter .op-form > button[type="submit"] {
+            min-height: 2.5rem;
+            padding: .4rem 1.25rem;
+        }
+    }
+
+    /* Phones and narrow screens: the search field alone on the first line, sorting, tags and favorites together
+       on the second, and the big search button on the third. Controls keep their 44px touch height. */
+    @@media (max-width: 720px) {
+        .opskrifter .op-form {
+            flex-wrap: wrap;
+            gap: .75rem .5rem;
+            margin-top: var(--space-lg);
+        }
+
+        .opskrifter .op-form > .op-search {
+            flex: 1 1 100%;
+        }
+
+        .opskrifter .op-form > .op-field:not(.op-search) {
+            flex: 1 1 6rem;
+            min-width: 5.5rem;
+        }
+
+        .opskrifter .op-form .rt-filter-trigger {
+            min-height: var(--control-height);
+            padding: .5rem .7rem;
+        }
+
+        .opskrifter .op-form .op-fav-chip {
+            padding: .5rem .75rem;
+            font-size: .8rem;
+            letter-spacing: .03em;
+        }
+
+        .opskrifter .op-form > button[type="submit"] {
+            flex: 1 1 100%;
+            min-height: 3rem;
         }
     }
 </style>
