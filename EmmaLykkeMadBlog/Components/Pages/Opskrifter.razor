@@ -275,6 +275,7 @@
     [SupplyParameterFromQuery(Name = "kategori")] public string? Category { get; set; }
     [SupplyParameterFromQuery(Name = "sorter")] public string? Sort { get; set; }
     [SupplyParameterFromQuery(Name = "side")] public int? Page { get; set; }
+    [CascadingParameter] public Microsoft.AspNetCore.Http.HttpContext? HttpContext { get; set; }
 
     private sealed record SortOption(string Key, string Label, RecipeSort Sort);
 
@@ -380,6 +381,16 @@
             CancellationToken.None,
             selectedTags);
         list = result.Status == ApiStatus.Ok ? result.Value : null;
+        // A temporary backend failure must not be stored as the page's content:
+        // 503 tells search engines to come back later.
+        if (list is null &&
+            HttpContext is not null &&
+            !HttpContext.Response.HasStarted)
+        {
+            HttpContext.Response.StatusCode =
+                Microsoft.AspNetCore.Http.StatusCodes.Status503ServiceUnavailable;
+            HttpContext.Response.Headers["Retry-After"] = "60";
+        }
     }
 
     private bool IsIndexable =>

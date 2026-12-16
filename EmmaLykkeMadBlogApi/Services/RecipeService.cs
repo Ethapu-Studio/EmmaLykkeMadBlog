@@ -93,7 +93,14 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
     }
 
     // Lists are not cached: the search text is free input, so a cache would grow without limit.
-    public async Task<RecipeListResponse> GetListAsync(RecipeListRequest request, CancellationToken ct)
+    public Task<RecipeListResponse> GetListAsync(RecipeListRequest request, CancellationToken ct) =>
+        ListAsync(request, null, ct);
+
+    // The signed-in visitor's own favorites, searched, filtered, sorted and paged like the public list.
+    public Task<RecipeListResponse> GetFavoritesListAsync(Guid userId, RecipeListRequest request, CancellationToken ct) =>
+        ListAsync(request, userId, ct);
+
+    private async Task<RecipeListResponse> ListAsync(RecipeListRequest request, Guid? favoritesOfUserId, CancellationToken ct)
     {
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
         var category = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category;
@@ -107,13 +114,13 @@ public class RecipeService(IRecipeRepository recipes, IMemoryCache cache, TimePr
         var sort = request.Sort ?? (search is null ? RecipeSort.Newest : RecipeSort.Relevance);
         if (sort == RecipeSort.Relevance && search is null) sort = RecipeSort.Newest;
 
-        var total = await recipes.CountPublishedAsync(search, category, tagSlugs, ct);
+        var total = await recipes.CountPublishedAsync(search, category, tagSlugs, favoritesOfUserId, ct);
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)ListPageSize));
         var page = Math.Min(request.Page, totalPages);
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var items = await recipes.GetPublishedPageAsync(
-            sort, search, category, tagSlugs, today.AddDays(-(PopularWindowDays - 1)), (page - 1) * ListPageSize, ListPageSize, ct);
+            sort, search, category, tagSlugs, today.AddDays(-(PopularWindowDays - 1)), (page - 1) * ListPageSize, ListPageSize, favoritesOfUserId, ct);
 
         var categories = await recipes.GetCategoriesWithCountsAsync(ct);
 

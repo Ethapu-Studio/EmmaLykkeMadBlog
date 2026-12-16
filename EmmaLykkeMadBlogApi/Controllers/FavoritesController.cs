@@ -14,7 +14,7 @@ namespace EmmaLykkeMadBlog.Controllers;
 [EnableRateLimiting("favorites")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/favorites")]
-public class FavoritesController(IFavoriteService favorites) : ControllerBase
+public class FavoritesController(IFavoriteService favorites, IRecipeService recipes) : ControllerBase
 {
     // Far above any real slug. It only stops absurd input early.
     private const int MaxSlugLength = 300;
@@ -48,6 +48,16 @@ public class FavoritesController(IFavoriteService favorites) : ControllerBase
 
         await favorites.RemoveAsync(userId, slug, ct);
         return NoContent();
+    }
+
+    // The caller's own favorites, searched, filtered, sorted and paged like the public recipe list.
+    // The request model validates its input, so a bad query string gets a 400 before the service runs.
+    [HttpGet("recipes")]
+    public async Task<ActionResult<RecipeListResponse>> Recipes([FromQuery] RecipeListRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        return Ok(await recipes.GetFavoritesListAsync(userId, request, ct));
     }
 
     private bool TryGetUserId(out Guid userId) =>

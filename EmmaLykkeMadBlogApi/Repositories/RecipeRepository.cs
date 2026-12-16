@@ -228,12 +228,12 @@ public class RecipeRepository(
             .Select(r => (int?)r.Id)
             .FirstOrDefaultAsync(ct);
     
-    public async Task<int> CountPublishedAsync(string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, CancellationToken ct) =>
-        await Filter(search, categorySlug, tagSlugs).CountAsync(ct);
+    public async Task<int> CountPublishedAsync(string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, Guid? favoritesOfUserId, CancellationToken ct) =>
+        await Filter(search, categorySlug, tagSlugs, favoritesOfUserId).CountAsync(ct);
 
     public async Task<IReadOnlyList<RecipeCardResponse>> GetPublishedPageAsync(
-        RecipeSort sort, string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, DateOnly popularSince, int skip, int take, CancellationToken ct) =>
-        await Order(Filter(search, categorySlug, tagSlugs), sort, search, popularSince)
+        RecipeSort sort, string? search, string? categorySlug, IReadOnlyList<string> tagSlugs, DateOnly popularSince, int skip, int take, Guid? favoritesOfUserId, CancellationToken ct) =>
+        await Order(Filter(search, categorySlug, tagSlugs, favoritesOfUserId), sort, search, popularSince)
             .Skip(skip)
             .Take(take)
             .Select(r => new RecipeCardResponse(
@@ -255,9 +255,16 @@ public class RecipeRepository(
     private IQueryable<Recipe> Filter(
         string? search,
         string? categorySlug,
-        IReadOnlyList<string> tagSlugs)
+        IReadOnlyList<string> tagSlugs,
+        Guid? favoritesOfUserId)
     {
         var query = db.Recipe.AsNoTracking().Where(r => r.IsPublished);
+
+        // Only the signed-in user's own favorites. Everything below then narrows within them.
+        if (favoritesOfUserId is { } userId)
+        {
+            query = query.Where(r => db.RecipeFavorite.Any(f => f.UserId == userId && f.RecipeId == r.Id));
+        }
 
         if (categorySlug == RecipeCategories.FavoritesSlug)
         {
