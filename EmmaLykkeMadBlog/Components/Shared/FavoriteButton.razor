@@ -1,0 +1,71 @@
+@using EmmaLykkeMadBlog.Services.Interfaces
+@using Microsoft.AspNetCore.Http
+@using Microsoft.AspNetCore.WebUtilities
+@inject IFavoriteState Favorites
+@inject NavigationManager Navigation
+
+@* One favorite heart for a recipe. Signed in: a form that posts to /favoriter/{slug} (favorites.js makes it instant).
+   Signed out: a link that opens the login popup. The button has no type attribute on purpose: it still submits the
+   form, but page rules written for button[type=submit] do not apply to it. *@
+@if (Favorites.IsSignedIn)
+{
+    <form class="fav-form @VariantClass" method="post" action="@ActionUrl" data-fav-form>
+        <AntiforgeryToken />
+        <input type="hidden" name="returnUrl" value="@ReturnUrl()" />
+        <input type="hidden" name="state" value="@(isFavorite ? "off" : "on")" data-fav-state />
+        <button class="fav-btn" data-fav-button aria-pressed="@(isFavorite ? "true" : "false")" aria-label="@Label">
+            @Heart
+            @if (Inline)
+            {
+                <span>Gem som favorit</span>
+            }
+        </button>
+    </form>
+}
+else
+{
+    <div class="fav-form @VariantClass">
+        <a class="fav-btn" href="/login" data-auth-open="login" aria-haspopup="dialog" aria-label="@LoginLabel">
+            @Heart
+            @if (Inline)
+            {
+                <span>Gem som favorit</span>
+            }
+        </a>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Slug { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    // False: a round heart over a thumbnail. True: a labelled button, for the recipe page.
+    [Parameter] public bool Inline { get; set; }
+
+    private bool isFavorite;
+
+    private string VariantClass => Inline ? "fav-inline" : "fav-overlay";
+    private string ActionUrl => "/favoriter/" + Uri.EscapeDataString(Slug);
+    private string Label => $"Gem som favorit: {Title}";
+    private string LoginLabel => $"Log ind for at gemme som favorit: {Title}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isFavorite = Favorites.IsSignedIn && (await Favorites.GetSlugsAsync()).Contains(Slug);
+    }
+
+    // The page the visitor is on, so a plain form post lands back there with its filters.
+    // The login message code is dropped, so the login popup does not open again.
+    private string ReturnUrl()
+    {
+        var uri = new Uri(Navigation.Uri);
+        var kept = QueryHelpers.ParseQuery(uri.Query)
+            .Where(pair => !string.Equals(pair.Key, "auth", StringComparison.OrdinalIgnoreCase));
+
+        return uri.AbsolutePath + QueryString.Create(kept).ToUriComponent();
+    }
+
+    private RenderFragment Heart => @<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    </svg>;
+}

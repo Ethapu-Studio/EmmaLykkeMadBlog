@@ -74,6 +74,7 @@
                     <div><dt>I alt</dt><dd>@recipe.TotalMinutes min</dd></div>
                     <div><dt>Portioner</dt><dd>@recipe.Servings</dd></div>
                 </dl>
+                <FavoriteButton Slug="@Slug" Title="@recipe.Title" Inline="true" />
             </div>
 
             <div class="rp-media">
@@ -211,6 +212,15 @@ else if (unavailable)
                 break;
             default:
                 unavailable = true;
+                // A temporary backend failure must not be stored as the page's content:
+                // 503 tells search engines to come back later.
+                if (HttpContext is not null &&
+                    !HttpContext.Response.HasStarted)
+                {
+                    HttpContext.Response.StatusCode =
+                        StatusCodes.Status503ServiceUnavailable;
+                    HttpContext.Response.Headers["Retry-After"] = "60";
+                }
                 break;
         }
     }

@@ -1,0 +1,103 @@
+/* The heart keeps its own red. The site palette has no red, so it is defined here and nowhere else. */
+.fav-form {
+    --fav-color: #c0392b;
+    margin: 0;
+}
+
+/* Over a thumbnail, in the corner opposite the tag button. The card is position: relative (app.css). */
+.fav-form.fav-overlay {
+    position: absolute;
+    top: .5rem;
+    left: .5rem;
+    z-index: 2;
+}
+
+.fav-form.fav-inline {
+    margin-top: 1.5rem;
+}
+
+/* The selectors are deliberately specific: page rules such as ".opskrifter button" must not restyle the heart. */
+.fav-form .fav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: var(--color-primary);
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fav-form .fav-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
+
+.fav-form .fav-btn svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    transition:
+        fill 140ms ease,
+        stroke 140ms ease,
+        background-color 140ms ease,
+        box-shadow 140ms ease;
+}
+
+/* Favorited: filled red. */
+.fav-form .fav-btn[aria-pressed="true"] svg {
+    fill: var(--fav-color);
+    stroke: var(--fav-color);
+}
+
+/* Thumbnail: a 44px touch target with a round white heart, matching the tag button. */
+.fav-form.fav-overlay .fav-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+}
+
+.fav-form.fav-overlay .fav-btn svg {
+    box-sizing: content-box;
+    padding: .3rem;
+    border-radius: 50%;
+    background: var(--color-surface);
+}
+
+.fav-form.fav-overlay .fav-btn:hover svg {
+    background: var(--color-bg);
+    box-shadow: var(--shadow-md);
+}
+
+/* Recipe page: a labelled button. */
+.fav-form.fav-inline .fav-btn {
+    min-height: 44px;
+    padding: .5rem 1.1rem .5rem .85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+
+.fav-form.fav-inline .fav-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.fav-form.fav-inline .fav-btn:hover {
+    border-color: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fav-form .fav-btn svg {
+        transition: none;
+    }
+}

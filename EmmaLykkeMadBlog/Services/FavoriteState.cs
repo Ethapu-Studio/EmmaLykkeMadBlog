@@ -20,6 +20,8 @@ public sealed class FavoriteState(IHttpContextAccessor accessor, IFavoriteApiCli
     {
         var http = accessor.HttpContext;
         if (http is null || !IsSignedIn) return None;
+        // The answer differs per visitor, so browsers and shared caches must not keep the page.
+        if (!http.Response.HasStarted) http.Response.Headers["Cache-Control"] = "private, no-store, max-age=0";
 
         var token = await http.GetTokenAsync("access_token");
         if (string.IsNullOrWhiteSpace(token)) return None;
