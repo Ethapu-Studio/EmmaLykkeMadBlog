@@ -11,6 +11,24 @@ public sealed class FavoriteApiClient(HttpClient http, ILogger<FavoriteApiClient
     public Task<ApiResponse<FavoriteSlugsResponse>> GetSlugsAsync(string accessToken, CancellationToken ct) =>
         SendAsync<FavoriteSlugsResponse>(
             HttpMethod.Get, "favorites.slugs", "api/favorites/slugs", accessToken, null, ct);
+    public Task<ApiResponse<RecipeListResponse>> GetFavoritesListAsync(
+        string accessToken, string? search, string? category, RecipeSort? sort, int page,
+        IReadOnlyList<string>? tags, CancellationToken ct)
+    {
+        // Every value is escaped into the query string, because search text is free input.
+        var query = new List<string> { $"page={page}" };
+        if (!string.IsNullOrWhiteSpace(search)) query.Add($"search={Uri.EscapeDataString(search)}");
+        if (!string.IsNullOrWhiteSpace(category)) query.Add($"category={Uri.EscapeDataString(category)}");
+        if (sort is not null) query.Add($"sort={sort}");
+
+        foreach (var tag in tags ?? Array.Empty<string>())
+        {
+            query.Add($"tag={Uri.EscapeDataString(tag)}");
+        }
+
+        return SendAsync<RecipeListResponse>(
+            HttpMethod.Get, "favorites.list", $"api/favorites/recipes?{string.Join('&', query)}", accessToken, null, ct);
+    }
 
     public Task<ApiStatus> AddAsync(string accessToken, string slug, CancellationToken ct) =>
         string.IsNullOrWhiteSpace(slug)

@@ -3,7 +3,11 @@
 @using EmmaLykkeMadBlog.DTOs
 @using EmmaLykkeMadBlog.Services.Interfaces
 @using EmmaLykkeMadBlog.Utility.Models
+@using Microsoft.AspNetCore.Authentication
 @inject IRecipeApiClient RecipeApi
+@inject IFavoriteState Favorites
+@inject IFavoriteApiClient FavoriteApi
+@inject NavigationManager Navigation
 
 <PageTitle>@PageTitleText</PageTitle>
 <HeadContent>
@@ -51,6 +55,11 @@
             @if (category is not null)
             {
                 <input type="hidden" name="kategori" value="@category" />
+            }
+
+            @if (favoritesOnly)
+            {
+                <input type="hidden" name="favoritter" value="1" />
             }
 
             @if (taxonomyAvailable &&
@@ -159,6 +168,27 @@
             <button type="submit">Søg</button>
         </form>
 
+        @* "Mine favoritter" is visible to everyone. Signed in, it narrows the list to the visitor's own favorites.
+           Signed out, it opens the login popup. It keeps the search, category, tags and sorting. *@
+        <div class="op-quick">
+            @if (isSignedIn)
+            {
+                <a class="op-fav-chip"
+                   href="@Url(search, category, sortParam, 1, null, !favoritesOnly)"
+                   aria-current="@(favoritesOnly ? "true" : null)">
+                    @FavoritesHeart
+                    <span>Mine favoritter</span>
+                </a>
+            }
+            else
+            {
+                <a class="op-fav-chip" href="/login" data-auth-open="login" aria-haspopup="dialog">
+                    @FavoritesHeart
+                    <span>Mine favoritter</span>
+                </a>
+            }
+        </div>
+
         @if (selectedTags.Length > 0)
         {
             <div class="rt-selected" aria-label="Valgte tags">
@@ -209,9 +239,19 @@
 
         @if (list.Items.Count == 0)
         {
-            <p class="op-empty">
-                Ingen opskrifter matcher din søgning. <a href="/opskrifter">Vis alle opskrifter</a>
-            </p>
+            if (favoritesOnly && search is null && category is null && selectedTags.Length == 0)
+            {
+                <p class="op-empty">
+                    Du har ikke gemt nogen favoritter endnu. Tryk på hjertet på en opskrift for at gemme den.
+                    <a href="/opskrifter">Se alle opskrifter</a>
+                </p>
+            }
+            else
+            {
+                <p class="op-empty">
+                    Ingen opskrifter matcher din søgning. <a href="/opskrifter">Vis alle opskrifter</a>
+                </p>
+            }
         }
         else
         {
@@ -275,6 +315,7 @@
     [SupplyParameterFromQuery(Name = "kategori")] public string? Category { get; set; }
     [SupplyParameterFromQuery(Name = "sorter")] public string? Sort { get; set; }
     [SupplyParameterFromQuery(Name = "side")] public int? Page { get; set; }
+    [SupplyParameterFromQuery(Name = "favoritter")] public string? FavoritesFilter { get; set; }
     [CascadingParameter] public Microsoft.AspNetCore.Http.HttpContext? HttpContext { get; set; }
 
     private sealed record SortOption(string Key, string Label, RecipeSort Sort);
@@ -312,11 +353,30 @@
     private string? category;
     private string? sortParam;
     private string selectedSortKey = "nyeste";
+    private bool isSignedIn;
+    private bool favoritesOnly;
 
     protected override async Task OnParametersSetAsync()
     {
         search = Clean(Search, 100);
         category = Clean(Category, 100)?.ToLowerInvariant();
+
+        isSignedIn = Favorites.IsSignedIn;
+
+        // The page differs per visitor once signed in (the favorites chip and the hearts), so it must not be stored.
+        if (isSignedIn && HttpContext is not null && !HttpContext.Response.HasStarted)
+        {
+            HttpContext.Response.Headers["Cache-Control"] = "private, no-store, max-age=0";
+        }
+
+        // An address for "my favorites" without a login opens the login popup instead of showing every recipe.
+        if (FavoritesFilter == "1" && !isSignedIn)
+        {
+            Navigation.NavigateTo("/opskrifter?auth=required");
+            return;
+        }
+
+        favoritesOnly = FavoritesFilter == "1" && isSignedIn;
 
         var requestedTags = Tag ?? Array.Empty<string>();
 
@@ -373,13 +433,22 @@
         // The API accepts pages 1 to 1000 and clamps pages past the end itself.
         var page = Math.Clamp(Page ?? 1, 1, 1000);
 
-        var result = await RecipeApi.GetListAsync(
-            search,
-            category,
-            option?.Sort,
-            page,
-            CancellationToken.None,
-            selectedTags);
+        var result = favoritesOnly
+            ? await GetFavoritesAsync(option?.Sort, page)
+            : await RecipeApi.GetListAsync(
+                search,
+                category,
+                option?.Sort,
+                page,
+                CancellationToken.None,
+                selectedTags);
+        if (result.Status == ApiStatus.Denied)
+        {
+            // The login has expired. The login popup opens on this code.
+            Navigation.NavigateTo("/opskrifter?auth=required");
+            return;
+        }
+
         list = result.Status == ApiStatus.Ok ? result.Value : null;
         // A temporary backend failure must not be stored as the page's content:
         // 503 tells search engines to come back later.
@@ -393,7 +462,22 @@
         }
     }
 
+    // The favorites of the signed-in visitor, through the same filters. The token stays on the server.
+    private async Task<ApiResponse<RecipeListResponse>> GetFavoritesAsync(RecipeSort? sort, int page)
+    {
+        var token = HttpContext is null ? null : await HttpContext.GetTokenAsync("access_token");
+
+        return string.IsNullOrWhiteSpace(token)
+            ? new ApiResponse<RecipeListResponse>(ApiStatus.Denied)
+            : await FavoriteApi.GetFavoritesListAsync(token, search, category, sort, page, selectedTags, CancellationToken.None);
+    }
+
+    private RenderFragment FavoritesHeart => @<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    </svg>;
+
     private bool IsIndexable =>
+        !favoritesOnly &&
         search is null &&
         selectedTags.Length == 0 &&
         !invalidTagSelection &&
@@ -409,12 +493,12 @@
             : null;
 
     private string PageTitleText =>
-        currentCategory is { } titled
+        favoritesOnly ? "Mine favoritter – Emma Lykke" : currentCategory is { } titled
             ? $"{titled.Name} – opskrifter – Emma Lykke"
             : "Opskrifter – Emma Lykke";
 
     private string HeadingText =>
-        currentCategory?.Name ?? "Opskrifter";
+        favoritesOnly ? "Mine favoritter" : currentCategory?.Name ?? "Opskrifter";
 
     private string MetaDescriptionText
     {
@@ -454,7 +538,8 @@
         string? category,
         string? sort,
         int page,
-        IReadOnlyList<string>? tags = null)
+        IReadOnlyList<string>? tags = null,
+        bool? favorites = null)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(search)) parts.Add($"q={Uri.EscapeDataString(search)}");
@@ -465,6 +550,7 @@
             parts.Add($"tag={Uri.EscapeDataString(tag)}");
         }
 
+        if (favorites ?? favoritesOnly) parts.Add("favoritter=1");
         if (page > 1) parts.Add($"side={page}");
 
         return parts.Count == 0 ? "/opskrifter" : "/opskrifter?" + string.Join('&', parts);
@@ -551,6 +637,51 @@
     }
 
     .opskrifter button[type="submit"]:hover { background: var(--color-primary-hover); }
+
+    /* ---------- "Mine favoritter" ---------- */
+    .opskrifter .op-quick {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem .75rem;
+        margin: 0 0 1.5rem;
+    }
+
+    .opskrifter .op-fav-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        min-height: var(--control-height);
+        padding: .5rem 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font-size: .85rem;
+        font-weight: 600;
+        letter-spacing: .06em;
+        text-decoration: none;
+    }
+
+    .opskrifter .op-fav-chip svg {
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+    }
+
+    .opskrifter .op-fav-chip:hover {
+        border-color: var(--color-primary);
+    }
+
+    .opskrifter .op-fav-chip[aria-current="true"] {
+        border-color: var(--color-primary);
+        background: var(--color-primary);
+        color: #fff;
+    }
+
+    .opskrifter .op-fav-chip[aria-current="true"] svg {
+        fill: #ff8a80;
+        stroke: #ff8a80;
+    }
 
     /* ---------- Categories ---------- */
     .opskrifter .op-categories ul {
