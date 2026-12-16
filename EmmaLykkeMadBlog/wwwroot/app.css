@@ -1113,15 +1113,17 @@ div.cookie-category {
 
 /* Public recipe tags */
 
+/* One distance from the corner for the tag button and the heart, so they sit in mirrored places. */
 .recipe-card,
 .home .feature {
+    --card-overlay-offset: .25rem;
     position: relative;
 }
 
 .rt-card-control {
     position: absolute;
-    top: .5rem;
-    right: .5rem;
+    top: var(--card-overlay-offset, .25rem);
+    right: var(--card-overlay-offset, .25rem);
     z-index: 2;
 }
 

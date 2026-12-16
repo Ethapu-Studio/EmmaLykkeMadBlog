@@ -4,11 +4,11 @@
     margin: 0;
 }
 
-/* Over a thumbnail, in the corner opposite the tag button. The card is position: relative (app.css). */
+/* Over a thumbnail, in the corner opposite the tag button and at the same distance from the edges (card-overlay-offset, set on the card in app.css). */
 .fav-form.fav-overlay {
     position: absolute;
-    top: .5rem;
-    left: .5rem;
+    top: var(--card-overlay-offset, .25rem);
+    left: var(--card-overlay-offset, .25rem);
     z-index: 2;
 }
 
