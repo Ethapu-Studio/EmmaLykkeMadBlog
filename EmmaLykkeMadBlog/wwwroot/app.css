@@ -1606,6 +1606,13 @@ div.cookie-category {
     letter-spacing: .08em;
 }
 
+.site-footer-logo {
+    display: block;
+    width: 56px;
+    height: 56px;
+    margin-top: 1rem;
+}
+
 .site-footer-nav h2 {
     margin: 0 0 .75rem;
     color: var(--color-primary);
