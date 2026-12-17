@@ -1606,11 +1606,18 @@ div.cookie-category {
     letter-spacing: .08em;
 }
 
+.site-footer-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
 .site-footer-logo {
     display: block;
-    width: 56px;
-    height: 56px;
-    margin-top: 1rem;
+    width: 72px;
+    height: 72px;
+    margin-top: .75rem;
 }
 
 .site-footer-auth-link {
@@ -1699,12 +1706,7 @@ div.cookie-category {
 
 @media (max-width: 420px) {
     .site-footer-inner {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-lg);
-    }
-
-    .site-footer-brand {
-        grid-column: auto;
+        gap: var(--space-lg) var(--space-md);
     }
 }
 
