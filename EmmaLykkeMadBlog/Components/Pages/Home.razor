@@ -9,6 +9,24 @@
 <PageTitle>Emma Lykke – Sunde opskrifter fra en klinisk diætist</PageTitle>
 <HeadContent>
     <meta name="description" content="Enkle og nærende opskrifter til hverdagen, skrevet af Emma Lykke, autoriseret klinisk diætist." />
+    <link rel="canonical" href="@(PublicWebsiteUrls.Origin + "/")" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="da_DK" />
+    <meta property="og:site_name" content="Emma Lykke" />
+    <meta property="og:url" content="@(PublicWebsiteUrls.Origin + "/")" />
+    <meta property="og:title" content="Emma Lykke – Sunde opskrifter fra en klinisk diætist" />
+    <meta property="og:description" content="Enkle og nærende opskrifter til hverdagen, skrevet af Emma Lykke, autoriseret klinisk diætist." />
+    @if (PortraitReader.GetUrl() is { } sharePortrait && sharePortrait.StartsWith('/'))
+    {
+        <meta property="og:image" content="@(PublicWebsiteUrls.Origin + sharePortrait)" />
+        <meta property="og:image:alt" content="Emma Lykke, autoriseret klinisk diætist" />
+        <meta name="twitter:card" content="summary_large_image" />
+    }
+    else
+    {
+        <meta name="twitter:card" content="summary" />
+    }
+    <script type="application/ld+json">@((Microsoft.AspNetCore.Components.MarkupString)WebSiteData)</script>
 </HeadContent>
 
 <div class="home page-shell">
@@ -132,6 +150,16 @@
     [CascadingParameter] public Microsoft.AspNetCore.Http.HttpContext? HttpContext { get; set; }
 
     private RecipeHomeResponse? home;
+
+    // Tells search engines the site's name. The default encoder keeps the output safe inside a script element.
+    private static readonly string WebSiteData = System.Text.Json.JsonSerializer.Serialize(
+        new Dictionary<string, string>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "WebSite",
+            ["name"] = "Emma Lykke",
+            ["url"] = PublicWebsiteUrls.Origin + "/"
+        });
     private IReadOnlyList<RecipeTagResponse> publicTags = [];
 
     [SupplyParameterFromQuery(Name = "profilbillede")]

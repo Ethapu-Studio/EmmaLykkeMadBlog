@@ -7,6 +7,23 @@
 <HeadContent>
     <meta name="description"
           content="Lær Emma Lykke Skov at kende. Autoriseret klinisk diætist med passion for madlavning, madglæde, ernæring og en varieret kost." />
+    <link rel="canonical" href="@(PublicWebsiteUrls.Origin + "/om-kontakt")" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="da_DK" />
+    <meta property="og:site_name" content="Emma Lykke" />
+    <meta property="og:url" content="@(PublicWebsiteUrls.Origin + "/om-kontakt")" />
+    <meta property="og:title" content="Om Emma Lykke – autoriseret klinisk diætist" />
+    <meta property="og:description" content="Lær Emma Lykke Skov at kende. Autoriseret klinisk diætist med passion for madlavning, madglæde, ernæring og en varieret kost." />
+    @if (PortraitReader.GetUrl() is { } sharePortrait && sharePortrait.StartsWith('/'))
+    {
+        <meta property="og:image" content="@(PublicWebsiteUrls.Origin + sharePortrait)" />
+        <meta property="og:image:alt" content="Emma Lykke, autoriseret klinisk diætist" />
+        <meta name="twitter:card" content="summary_large_image" />
+    }
+    else
+    {
+        <meta name="twitter:card" content="summary" />
+    }
 </HeadContent>
 
 <div class="about-contact page-shell">
