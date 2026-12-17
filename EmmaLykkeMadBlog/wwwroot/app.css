@@ -1613,6 +1613,27 @@ div.cookie-category {
     margin-top: 1rem;
 }
 
+.site-footer-auth-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: .25rem;
+    color: var(--color-muted);
+    font-size: .9rem;
+    text-decoration: none;
+    text-underline-offset: 4px;
+}
+
+.site-footer-auth-link:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+}
+
+.site-footer-auth-link:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+}
+
 .site-footer-nav h2 {
     margin: 0 0 .75rem;
     color: var(--color-primary);
