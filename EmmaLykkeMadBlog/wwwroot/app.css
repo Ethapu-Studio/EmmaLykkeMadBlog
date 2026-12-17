@@ -1706,6 +1706,65 @@ div.cookie-category {
         min-height: 30px;
     }
 }
+/* Mobile footer: centered brand and two equal navigation columns */
+@media (max-width: 700px) {
+
+    .site-footer-inner {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+    }
+
+    /* First row: centered brand, description and existing image */
+    .site-footer-brand {
+        grid-column: 1 / -1;
+        position: static;
+        display: grid;
+        grid-template-rows: auto auto auto;
+        justify-items: center;
+        align-content: start;
+        min-height: 0;
+        text-align: center;
+    }
+
+    .site-footer-brand-link {
+        justify-self: center;
+        text-align: center;
+    }
+
+    .site-footer-description {
+        justify-self: center;
+        text-align: center;
+    }
+
+    .site-footer-logo {
+        position: static;
+        grid-area: auto;
+        inset: auto;
+        justify-self: center;
+        width: 72px;
+        height: 72px;
+        margin-top: .5rem;
+        object-position: center;
+    }
+
+    /* Second row: two equal-width, left-aligned navigation columns */
+    .site-footer-nav {
+        min-width: 0;
+        text-align: left;
+    }
+
+    .site-footer-nav h2,
+    .site-footer-nav ul,
+    .site-footer-nav li,
+    .site-footer-nav a {
+        text-align: left;
+    }
+
+    .site-footer-nav a {
+        justify-content: flex-start;
+    }
+}
+
 /* Two-column recipe results on phones */
 @media (max-width: 560px) {
     .home .latest .recipe-grid,
