@@ -16,6 +16,7 @@
         @if (PublicWebsiteUrls.Recipe(recipe.Slug) is { } canonicalUrl)
         {
             <link rel="canonical" href="@canonicalUrl" />
+            <meta name="robots" content="max-image-preview:large" />
             <meta property="og:type" content="article" />
             <meta property="og:locale" content="da_DK" />
             <meta property="og:site_name" content="Emma Lykke" />
