@@ -1771,7 +1771,7 @@ div.cookie-category {
     .home .latest .recipe-grid,
     .opskrifter .recipe-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1.5rem 1rem;
+        gap: 4rem 1rem;
     }
 
     .home .latest .recipe-card h3,
