@@ -1712,7 +1712,7 @@ div.cookie-category {
     .site-footer-inner {
         grid-template-columns: repeat(2, max-content);
         justify-content: center;
-        gap: .75rem;
+        gap: 1.5rem;
     }
 
     /* First row: centered brand, description and existing image */
