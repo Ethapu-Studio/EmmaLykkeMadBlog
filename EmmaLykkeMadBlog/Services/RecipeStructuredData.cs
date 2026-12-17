@@ -195,12 +195,15 @@ public static class RecipeStructuredData
         if (ingredients.Count > 0)
             data["recipeIngredient"] = ingredients;
 
+        // The number counts every step, so it matches the "trin-N" anchor on the recipe page.
         var steps = OrEmpty(recipe.Steps)
-            .Where(s => !string.IsNullOrWhiteSpace(s.Instruction))
-            .Select(s => (object)new Dictionary<string, object>
+            .Select((s, index) => (Step: s, Number: index + 1))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Step.Instruction))
+            .Select(x => (object)new Dictionary<string, object>
             {
                 ["@type"] = "HowToStep",
-                ["text"] = s.Instruction.Trim()
+                ["text"] = x.Step.Instruction.Trim(),
+                ["url"] = canonical + "#trin-" + x.Number.ToString(CultureInfo.InvariantCulture)
             })
             .ToList();
 

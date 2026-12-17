@@ -123,9 +123,11 @@
             <section class="rp-steps" aria-labelledby="steps-title">
                 <h2 id="steps-title">Fremgangsmåde</h2>
                 <ol>
+                    @{ var stepNumber = 0; }
                     @foreach (var step in recipe.Steps)
                     {
-                        <li>@step.Instruction</li>
+                        stepNumber++;
+                        <li id="@($"trin-{stepNumber}")">@step.Instruction</li>
                     }
                 </ol>
             </section>
